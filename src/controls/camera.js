@@ -1,0 +1,160 @@
+import { CAMERA_PRESETS } from '../constants.js';
+
+export function createCameraController(camera, domElement) {
+  const THREE = window.THREE;
+
+  const target = new THREE.Vector3(...CAMERA_PRESETS.ginza4.target);
+  const desiredTarget = target.clone();
+
+  const offset = new THREE.Vector3(...CAMERA_PRESETS.ginza4.pos).sub(target);
+  const spherical = new THREE.Spherical().setFromVector3(offset);
+  const desiredSpherical = spherical.clone();
+
+  let isDragging = false;
+  let dragMode = 'orbit'; // 'orbit' | 'pan'
+  let prevX = 0;
+  let prevY = 0;
+  let autoRotate = false;
+
+  // Touch state
+  let prevPinchDist = 0;
+
+  function setPreset(presetId) {
+    const p = CAMERA_PRESETS[presetId];
+    if (!p) return;
+    desiredTarget.set(...p.target);
+    const v = new THREE.Vector3(...p.pos).sub(desiredTarget);
+    desiredSpherical.setFromVector3(v);
+  }
+
+  function setAutoRotate(enabled) {
+    autoRotate = enabled;
+  }
+
+  function clampSpherical() {
+    desiredSpherical.phi = Math.max(0.12, Math.min(Math.PI * 0.495, desiredSpherical.phi));
+    desiredSpherical.radius = Math.max(10, Math.min(130, desiredSpherical.radius));
+  }
+
+  domElement.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return;
+    isDragging = true;
+    dragMode = e.button === 2 || e.shiftKey ? 'pan' : 'orbit';
+    prevX = e.clientX;
+    prevY = e.clientY;
+    domElement.setPointerCapture(e.pointerId);
+  });
+
+  domElement.addEventListener('pointermove', (e) => {
+    if (!isDragging || e.pointerType === 'touch') return;
+    const dx = e.clientX - prevX;
+    const dy = e.clientY - prevY;
+    prevX = e.clientX;
+    prevY = e.clientY;
+
+    if (dragMode === 'orbit') {
+      desiredSpherical.theta -= dx * 0.0065;
+      desiredSpherical.phi -= dy * 0.0065;
+      clampSpherical();
+    } else {
+      const panScale = desiredSpherical.radius * 0.0014;
+      const right = new THREE.Vector3();
+      const up = new THREE.Vector3();
+      camera.matrix.extractBasis(right, up, new THREE.Vector3());
+      desiredTarget.addScaledVector(right, -dx * panScale);
+      desiredTarget.addScaledVector(up, dy * panScale);
+      desiredTarget.y = Math.max(2, Math.min(50, desiredTarget.y));
+    }
+  });
+
+  domElement.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch') return;
+    isDragging = false;
+  });
+
+  domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  domElement.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      desiredSpherical.radius *= 1 + e.deltaY * 0.0011;
+      clampSpherical();
+    },
+    { passive: false }
+  );
+
+  // Touch orbit & pinch zoom
+  domElement.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length === 1) {
+        isDragging = true;
+        prevX = e.touches[0].clientX;
+        prevY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        isDragging = false;
+        prevPinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    },
+    { passive: true }
+  );
+
+  domElement.addEventListener(
+    'touchmove',
+    (e) => {
+      if (e.touches.length === 1 && isDragging) {
+        const dx = e.touches[0].clientX - prevX;
+        const dy = e.touches[0].clientY - prevY;
+        prevX = e.touches[0].clientX;
+        prevY = e.touches[0].clientY;
+        desiredSpherical.theta -= dx * 0.007;
+        desiredSpherical.phi -= dy * 0.007;
+        clampSpherical();
+      } else if (e.touches.length === 2) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (prevPinchDist > 0) {
+          desiredSpherical.radius *= prevPinchDist / Math.max(dist, 1);
+          clampSpherical();
+        }
+        prevPinchDist = dist;
+      }
+    },
+    { passive: true }
+  );
+
+  domElement.addEventListener('touchend', () => {
+    isDragging = false;
+    prevPinchDist = 0;
+  });
+
+  function update(dt) {
+    if (autoRotate && !isDragging) {
+      desiredSpherical.theta += dt * 0.14;
+    }
+    const alpha = Math.min(1, dt * 7.5);
+    target.lerp(desiredTarget, alpha);
+    spherical.radius += (desiredSpherical.radius - spherical.radius) * alpha;
+    spherical.phi += (desiredSpherical.phi - spherical.phi) * alpha;
+    spherical.theta += (desiredSpherical.theta - spherical.theta) * alpha;
+
+    offset.setFromSpherical(spherical);
+    camera.position.copy(target).add(offset);
+    camera.lookAt(target);
+  }
+
+  // Snap immediately on init
+  update(1.0);
+
+  return {
+    setPreset,
+    setAutoRotate,
+    update,
+  };
+}

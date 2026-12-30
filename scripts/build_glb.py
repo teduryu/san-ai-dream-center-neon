@@ -1,0 +1,437 @@
+#!/usr/bin/env python3
+"""
+Self-contained binary glTF 2.0 (.glb) generator for the 1963 San-ai Dream Center
+& Mitsubishi Electric Roof Neon Tower (Ginza 4-chome, Tokyo).
+
+Real-world scale: 1 unit = 1.0 meter (Y-up, ground y = 0, total height 48.0 m).
+Usage:
+    python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963.glb
+"""
+
+import argparse
+import json
+import math
+import os
+import struct
+import numpy as np
+
+
+class GlbBuilder:
+    def __init__(self):
+        self.materials = []
+        self.buckets = {}  # mat_idx -> list of (positions, normals, indices)
+
+    def add_material(self, name, base_color, metallic=0.1, roughness=0.6,
+                     emissive=None, alpha_mode="OPAQUE", double_sided=False):
+        mat = {
+            "name": name,
+            "pbrMetallicRoughness": {
+                "baseColorFactor": list(base_color),
+                "metallicFactor": float(metallic),
+                "roughnessFactor": float(roughness),
+            },
+            "doubleSided": bool(double_sided),
+        }
+        if emissive is not None:
+            mat["emissiveFactor"] = list(emissive)
+        if alpha_mode != "OPAQUE":
+            mat["alphaMode"] = alpha_mode
+        idx = len(self.materials)
+        self.materials.append(mat)
+        self.buckets[idx] = []
+        return idx
+
+    def add_mesh(self, mat_idx, positions, normals, indices):
+        pos = np.asarray(positions, dtype=np.float32)
+        nrm = np.asarray(normals, dtype=np.float32)
+        ind = np.asarray(indices, dtype=np.uint32)
+        self.buckets[mat_idx].append((pos, nrm, ind))
+
+    def add_box(self, mat_idx, center, size, rot_y=0.0, rot_z=0.0):
+        hx, hy, hz = size[0] * 0.5, size[1] * 0.5, size[2] * 0.5
+        faces = [
+            ((0, 0, 1), [(-hx, -hy, hz), (hx, -hy, hz), (hx, hy, hz), (-hx, hy, hz)]),
+            ((0, 0, -1), [(hx, -hy, -hz), (-hx, -hy, -hz), (-hx, hy, -hz), (hx, hy, -hz)]),
+            ((1, 0, 0), [(hx, -hy, hz), (hx, -hy, -hz), (hx, hy, -hz), (hx, hy, hz)]),
+            ((-1, 0, 0), [(-hx, -hy, -hz), (-hx, -hy, hz), (-hx, hy, hz), (-hx, hy, -hz)]),
+            ((0, 1, 0), [(-hx, hy, hz), (hx, hy, hz), (hx, hy, -hz), (-hx, hy, -hz)]),
+            ((0, -1, 0), [(-hx, -hy, -hz), (hx, -hy, -hz), (hx, -hy, hz), (-hx, -hy, hz)]),
+        ]
+        pos_list, nrm_list, idx_list = [], [], []
+        cz, sz = math.cos(rot_z), math.sin(rot_z)
+        cy, sy = math.cos(rot_y), math.sin(rot_y)
+
+        def xform(v, is_dir=False):
+            # Local Z rotation then Y rotation (YXZ)
+            x1 = v[0] * cz - v[1] * sz
+            y1 = v[0] * sz + v[1] * cz
+            z1 = v[2]
+            x2 = x1 * cy + z1 * sy
+            y2 = y1
+            z2 = -x1 * sy + z1 * cy
+            if is_dir:
+                return (x2, y2, z2)
+            return (x2 + center[0], y2 + center[1], z2 + center[2])
+
+        base = 0
+        for n, verts in faces:
+            rn = xform(n, is_dir=True)
+            for v in verts:
+                pos_list.append(xform(v, is_dir=False))
+                nrm_list.append(rn)
+            idx_list.extend([base, base + 1, base + 2, base, base + 2, base + 3])
+            base += 4
+        self.add_mesh(mat_idx, pos_list, nrm_list, idx_list)
+
+    def add_cylinder(self, mat_idx, center, radius, height, segs=36, open_ended=False):
+        cx, cy, cz = center
+        y0, y1 = cy - height * 0.5, cy + height * 0.5
+        pos, nrm, idx = [], [], []
+
+        for i in range(segs + 1):
+            a = (i / segs) * math.pi * 2.0
+            sa, ca = math.sin(a), math.cos(a)
+            pos.append((cx + sa * radius, y0, cz + ca * radius))
+            nrm.append((sa, 0.0, ca))
+            pos.append((cx + sa * radius, y1, cz + ca * radius))
+            nrm.append((sa, 0.0, ca))
+
+        for i in range(segs):
+            b = i * 2
+            idx.extend([b, b + 2, b + 3, b, b + 3, b + 1])
+
+        if not open_ended:
+            # Top cap
+            top_center = len(pos)
+            pos.append((cx, y1, cz))
+            nrm.append((0.0, 1.0, 0.0))
+            for i in range(segs + 1):
+                a = (i / segs) * math.pi * 2.0
+                pos.append((cx + math.sin(a) * radius, y1, cz + math.cos(a) * radius))
+                nrm.append((0.0, 1.0, 0.0))
+            for i in range(segs):
+                idx.extend([top_center, top_center + 1 + i, top_center + 2 + i])
+
+            # Bottom cap
+            bot_center = len(pos)
+            pos.append((cx, y0, cz))
+            nrm.append((0.0, -1.0, 0.0))
+            for i in range(segs + 1):
+                a = (i / segs) * math.pi * 2.0
+                pos.append((cx + math.sin(a) * radius, y0, cz + math.cos(a) * radius))
+                nrm.append((0.0, -1.0, 0.0))
+            for i in range(segs):
+                idx.extend([bot_center, bot_center + 2 + i, bot_center + 1 + i])
+
+        self.add_mesh(mat_idx, pos, nrm, idx)
+
+    def add_ring_disk(self, mat_idx, y, r_inner, r_outer, segs=48):
+        pos, nrm, idx = [], [], []
+        for i in range(segs + 1):
+            a = (i / segs) * math.pi * 2.0
+            sa, ca = math.sin(a), math.cos(a)
+            pos.append((sa * r_inner, y, ca * r_inner))
+            nrm.append((0.0, -1.0, 0.0))
+            pos.append((sa * r_outer, y, ca * r_outer))
+            nrm.append((0.0, -1.0, 0.0))
+        for i in range(segs):
+            b = i * 2
+            idx.extend([b, b + 1, b + 3, b, b + 3, b + 2])
+        self.add_mesh(mat_idx, pos, nrm, idx)
+
+    def add_torus(self, mat_idx, y, major_r, tube_r, major_segs=48, tube_segs=8):
+        pos, nrm, idx = [], [], []
+        for i in range(major_segs + 1):
+            u = (i / major_segs) * math.pi * 2.0
+            su, cu = math.sin(u), math.cos(u)
+            for j in range(tube_segs + 1):
+                v = (j / tube_segs) * math.pi * 2.0
+                sv, cv = math.sin(v), math.cos(v)
+                r = major_r + tube_r * cv
+                pos.append((su * r, y + tube_r * sv, cu * r))
+                nrm.append((su * cv, sv, cu * cv))
+        stride = tube_segs + 1
+        for i in range(major_segs):
+            for j in range(tube_segs):
+                a = i * stride + j
+                b = (i + 1) * stride + j
+                idx.extend([a, b, b + 1, a, b + 1, a + 1])
+        self.add_mesh(mat_idx, pos, nrm, idx)
+
+    def add_three_diamond(self, mat_idx, angle_y, radius, center_y, length=3.15, half_w=1.05, depth=0.32):
+        # 3 extruded rhombuses facing outward at angle_y
+        cy, sy = math.cos(angle_y), math.sin(angle_y)
+        cx, cz = sy * radius, cy * radius
+
+        for k in range(3):
+            rz = -k * (2.0 * math.pi / 3.0)
+            cz_r, sz_r = math.cos(rz), math.sin(rz)
+            poly = [
+                (0.0, 0.0),
+                (-half_w, length * 0.5),
+                (0.0, length),
+                (half_w, length * 0.5),
+            ]
+
+            def xf(lx, ly, lz, is_dir=False):
+                x1 = lx * cz_r - ly * sz_r
+                y1 = lx * sz_r + ly * cz_r
+                z1 = lz
+                x2 = x1 * cy + z1 * sy
+                y2 = y1
+                z2 = -x1 * sy + z1 * cy
+                if is_dir:
+                    return (x2, y2, z2)
+                return (cx + x2, center_y + y2, cz + z2)
+
+            pos, nrm, idx = [], [], []
+            # Front face (+Z = depth)
+            nf = xf(0, 0, 1, True)
+            for px, py in poly:
+                pos.append(xf(px, py, depth))
+                nrm.append(nf)
+            idx.extend([0, 1, 2, 0, 2, 3])
+
+            # Back face (Z = 0)
+            nb = xf(0, 0, -1, True)
+            b0 = len(pos)
+            for px, py in poly:
+                pos.append(xf(px, py, 0.0))
+                nrm.append(nb)
+            idx.extend([b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2])
+
+            # 4 Side walls
+            for i in range(4):
+                p0 = poly[i]
+                p1 = poly[(i + 1) % 4]
+                dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+                ln = math.hypot(dx, dy) or 1.0
+                ns = xf(dy / ln, -dx / ln, 0.0, True)
+                sb = len(pos)
+                pos.extend([
+                    xf(p0[0], p0[1], 0.0),
+                    xf(p1[0], p1[1], 0.0),
+                    xf(p1[0], p1[1], depth),
+                    xf(p0[0], p0[1], depth),
+                ])
+                nrm.extend([ns] * 4)
+                idx.extend([sb, sb + 1, sb + 2, sb, sb + 2, sb + 3])
+
+            self.add_mesh(mat_idx, pos, nrm, idx)
+
+    def write_glb(self, out_path):
+        bin_chunks = bytearray()
+        buffer_views = []
+        accessors = []
+        primitives = []
+
+        def push_bytes(raw: bytes, target: int):
+            while len(bin_chunks) % 4 != 0:
+                bin_chunks.append(0)
+            offset = len(bin_chunks)
+            bin_chunks.extend(raw)
+            bv_idx = len(buffer_views)
+            buffer_views.append({
+                "buffer": 0,
+                "byteOffset": offset,
+                "byteLength": len(raw),
+                "target": target,
+            })
+            return bv_idx
+
+        for mat_idx, items in self.buckets.items():
+            if not items:
+                continue
+            pos_all, nrm_all, idx_all = [], [], []
+            v_offset = 0
+            for p, n, ind in items:
+                pos_all.append(p)
+                nrm_all.append(n)
+                idx_all.append(ind + v_offset)
+                v_offset += len(p)
+
+            pos_arr = np.vstack(pos_all).astype(np.float32)
+            nrm_arr = np.vstack(nrm_all).astype(np.float32)
+            idx_arr = np.concatenate(idx_all).astype(np.uint32)
+
+            bv_pos = push_bytes(pos_arr.tobytes(), 34962)
+            bv_nrm = push_bytes(nrm_arr.tobytes(), 34962)
+            bv_idx = push_bytes(idx_arr.tobytes(), 34963)
+
+            acc_pos = len(accessors)
+            accessors.append({
+                "bufferView": bv_pos,
+                "componentType": 5126,
+                "count": int(len(pos_arr)),
+                "type": "VEC3",
+                "min": [float(x) for x in pos_arr.min(axis=0)],
+                "max": [float(x) for x in pos_arr.max(axis=0)],
+            })
+            acc_nrm = len(accessors)
+            accessors.append({
+                "bufferView": bv_nrm,
+                "componentType": 5126,
+                "count": int(len(nrm_arr)),
+                "type": "VEC3",
+            })
+            acc_idx = len(accessors)
+            accessors.append({
+                "bufferView": bv_idx,
+                "componentType": 5125,
+                "count": int(len(idx_arr)),
+                "type": "SCALAR",
+            })
+
+            primitives.append({
+                "attributes": {"POSITION": acc_pos, "NORMAL": acc_nrm},
+                "indices": acc_idx,
+                "material": mat_idx,
+            })
+
+        while len(bin_chunks) % 4 != 0:
+            bin_chunks.append(0)
+
+        gltf = {
+            "asset": {
+                "version": "2.0",
+                "generator": "san-ai-dream-center-neon/scripts/build_glb.py",
+            },
+            "scene": 0,
+            "scenes": [{"name": "SanAiDreamCenter1963", "nodes": [0]}],
+            "nodes": [{"name": "SanAiDreamCenter_48m", "mesh": 0}],
+            "meshes": [{"name": "SanAiDreamCenterMesh", "primitives": primitives}],
+            "materials": self.materials,
+            "buffers": [{"byteLength": len(bin_chunks)}],
+            "bufferViews": buffer_views,
+            "accessors": accessors,
+        }
+
+        json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+        while len(json_bytes) % 4 != 0:
+            json_bytes += b" "
+
+        total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_chunks)
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+        with open(out_path, "wb") as f:
+            f.write(struct.pack("<4sII", b"glTF", 2, total_len))
+            f.write(struct.pack("<I4s", len(json_bytes), b"JSON"))
+            f.write(json_bytes)
+            f.write(struct.pack("<I4s", len(bin_chunks), b"BIN\x00"))
+            f.write(bin_chunks)
+
+        return total_len, sum(a["count"] for a in accessors if a["type"] == "VEC3") // 2
+
+
+def build_san_ai_glb(out_path):
+    b = GlbBuilder()
+
+    m_stainless = b.add_material("StainlessSteel", [0.83, 0.85, 0.89, 1.0], metallic=0.85, roughness=0.25)
+    m_spandrel = b.add_material("SpandrelMetal", [0.60, 0.64, 0.68, 1.0], metallic=0.60, roughness=0.35)
+    m_glass = b.add_material("CurvedGlass", [0.74, 0.83, 0.91, 0.30], metallic=0.1, roughness=0.08,
+                             alpha_mode="BLEND", double_sided=True)
+    m_concrete = b.add_material("ConcreteSlab", [0.79, 0.76, 0.72, 1.0], metallic=0.05, roughness=0.82)
+    m_core = b.add_material("CenterCore", [0.49, 0.48, 0.45, 1.0], metallic=0.08, roughness=0.78)
+    m_luminous = b.add_material("LuminousCeiling2000lx", [1.0, 0.96, 0.85, 1.0], metallic=0.0, roughness=0.4,
+                                emissive=[1.0, 0.85, 0.55], double_sided=True)
+    m_dark = b.add_material("DarkCollarMetal", [0.11, 0.12, 0.14, 1.0], metallic=0.5, roughness=0.42)
+    m_belt = b.add_material("IlluminatedBelt", [0.96, 0.95, 0.91, 1.0], metallic=0.05, roughness=0.35,
+                            emissive=[0.85, 0.82, 0.76])
+    m_lattice = b.add_material("LatticeAluminum", [0.91, 0.93, 0.94, 1.0], metallic=0.35, roughness=0.42)
+    m_neon_red = b.add_material("NeonDrumRed", [1.0, 0.20, 0.10, 1.0], metallic=0.0, roughness=0.3,
+                                emissive=[1.0, 0.18, 0.08])
+    m_diamond = b.add_material("MitsubishiThreeDiamond", [1.0, 0.48, 0.10, 1.0], metallic=0.25, roughness=0.42,
+                               emissive=[1.0, 0.45, 0.08])
+    m_rear_stone = b.add_material("RearWingStone", [0.56, 0.53, 0.50, 1.0], metallic=0.05, roughness=0.86)
+    m_podium = b.add_material("PodiumDarkStone", [0.23, 0.24, 0.26, 1.0], metallic=0.12, roughness=0.75)
+
+    floor_y = [0.0, 4.2, 7.7, 11.1, 14.4, 17.7, 21.0, 24.3, 27.6, 31.0]
+
+    # 1. Center Core & 9 Floors + 2,000-lux Luminous Ceilings
+    b.add_cylinder(m_core, (0.0, 15.5, 0.0), 2.20, 31.0, segs=32)
+    for f in range(9):
+        yb, yt = floor_y[f], floor_y[f + 1]
+        b.add_cylinder(m_concrete, (0.0, yb + 0.17, 0.0), 6.82, 0.34, segs=48)
+        b.add_cylinder(m_spandrel, (0.0, yb + 0.26, 0.0), 7.12, 0.52, segs=48, open_ended=True)
+        b.add_ring_disk(m_luminous, yt - 0.22, 2.45, 6.60, segs=48)
+        b.add_torus(m_stainless, yb + (yt - yb) * 0.52, 7.11, 0.032, major_segs=48, tube_segs=6)
+
+    # Roof slab at 31.0 m
+    b.add_cylinder(m_spandrel, (0.0, 30.85, 0.0), 7.15, 0.45, segs=48)
+
+    # 24 Stainless Mullions & Curved Glass Curtain Wall
+    for i in range(24):
+        a = (i / 24.0) * math.pi * 2.0
+        b.add_box(m_stainless, (math.sin(a) * 7.10, 15.5, math.cos(a) * 7.10), (0.11, 31.0, 0.18), rot_y=a)
+    b.add_cylinder(m_glass, (0.0, 15.5, 0.0), 7.04, 30.6, segs=48, open_ended=True)
+
+    # 3F-4F Sky Clock Ring
+    ca = math.pi * 0.25
+    b.add_cylinder(m_stainless, (math.sin(ca) * 7.28, 11.25, math.cos(ca) * 7.28), 0.92, 0.12, segs=24, open_ended=True)
+
+    # Low-rise flanking walls & Rear Ricoh Watch Wing
+    for fa in (-math.pi * 0.62, math.pi * 0.62):
+        b.add_box(m_podium, (math.sin(fa) * 8.2, 3.8, math.cos(fa) * 8.2), (4.6, 7.6, 1.4), rot_y=fa + math.pi / 2)
+    b.add_box(m_rear_stone, (-5.8, 14.2, -8.6), (9.2, 28.4, 7.8))
+
+    # 2. Recessed San-ai Dark Collar (31.0 - 33.2 m) & Illuminated Belt (33.2 - 35.1 m)
+    b.add_cylinder(m_dark, (0.0, 32.1, 0.0), 6.85, 2.2, segs=48)
+    b.add_cylinder(m_belt, (0.0, 34.15, 0.0), 7.36, 1.9, segs=64)
+    b.add_torus(m_stainless, 33.24, 7.40, 0.06, major_segs=64, tube_segs=6)
+    b.add_torus(m_stainless, 35.06, 7.40, 0.06, major_segs=64, tube_segs=6)
+
+    # 3. Main Roof Neon Tower (35.1 - 48.0 m): Inner Neon Drum + 36x12 3D X-Lattice
+    drum_bot, drum_top = 35.1, 47.9
+    drum_h = drum_top - drum_bot
+    cols, rows = 36, 12
+    row_h = drum_h / rows
+    d_theta = (math.pi * 2.0) / cols
+
+    b.add_cylinder(m_neon_red, (0.0, drum_bot + drum_h * 0.5, 0.0), 7.12, drum_h, segs=48)
+
+    # 36 vertical ribs
+    for c in range(cols):
+        a = c * d_theta
+        b.add_box(m_lattice, (math.sin(a) * 7.33, drum_bot + drum_h * 0.5, math.cos(a) * 7.33),
+                  (0.085, drum_h + 0.08, 0.34), rot_y=a)
+
+    # 13 horizontal rings
+    for r in range(rows + 1):
+        b.add_torus(m_lattice, drum_bot + r * row_h, 7.45, 0.055, major_segs=72, tube_segs=6)
+
+    # 36 x 12 X-brace + cross-bar star louvers
+    outer_w = 2.0 * 7.45 * math.tan(d_theta * 0.5)
+    diag_len = math.hypot(outer_w * 0.92, row_h * 0.92)
+    diag_ang = math.atan2(row_h, outer_w)
+    for r in range(rows):
+        y = drum_bot + (r + 0.5) * row_h
+        for c in range(cols):
+            a = (c + 0.5) * d_theta
+            px, pz = math.sin(a) * 7.41, math.cos(a) * 7.41
+            b.add_box(m_lattice, (px, y, pz), (diag_len, 0.036, 0.14), rot_y=a, rot_z=diag_ang)
+            b.add_box(m_lattice, (px, y, pz), (diag_len, 0.036, 0.14), rot_y=a, rot_z=-diag_ang)
+            b.add_box(m_lattice, (px, y, pz), (0.034, row_h * 0.92, 0.12), rot_y=a)
+            b.add_box(m_lattice, (px, y, pz), (outer_w * 0.92, 0.034, 0.12), rot_y=a)
+
+    # 3x Mitsubishi Three-Diamond at 120 deg intervals
+    for k in range(3):
+        a = k * (2.0 * math.pi / 3.0)
+        b.add_three_diamond(m_diamond, a, 7.66, 43.35)
+
+    # Roof crown cap (48.0 m), handrail, and lightning mast (50.2 m)
+    b.add_cylinder(m_spandrel, (0.0, 47.89, 0.0), 7.53, 0.22, segs=48)
+    b.add_torus(m_stainless, 48.95, 7.00, 0.035, major_segs=48, tube_segs=6)
+    b.add_cylinder(m_stainless, (0.0, 49.1, 0.0), 0.07, 2.2, segs=12)
+
+    size_bytes, vert_count = b.write_glb(out_path)
+    print(f"Wrote {out_path} ({size_bytes / 1024:.1f} KB, ~{vert_count:,} vertices)")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build 1963 San-ai Dream Center glTF 2.0 (.glb)")
+    parser.add_argument("--out", default="dist/san_ai_dream_center_1963.glb", help="Output .glb path")
+    args = parser.parse_args()
+    build_san_ai_glb(args.out)
+
+
+if __name__ == "__main__":
+    main()
