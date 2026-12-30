@@ -38,7 +38,6 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
   }
 
   function triggerSynthBeat(ctx, t, idx) {
-    // Soft 1960s electric organ / vibraphone chime + subtle brushed drum pulse
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
@@ -59,7 +58,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     const { rows, cols } = neonTower;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        neonTower.setCellColor(r, c, 0.24, 0.25, 0.27);
+        neonTower.setCellColor(r, c, 0, 0, 0, true);
       }
     }
     neonTower.commitCells();
@@ -81,18 +80,15 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     }
     neonTower.commitCells();
     if (duskContrast) {
-      // Twilight photo 4 look: fiery orange-red drum with deep ruby/silhouette diamond
       neonTower.setDiamondState(0x881408, 0.55);
       neonTower.setTowerSpill(0xff4418, 1.3);
     } else {
-      // Night photo 6 look: deep crimson drum with bright golden-orange Three-Diamond
-      neonTower.setDiamondState(0xff7718, 2.5);
+      neonTower.setDiamondState(0xff7718, 2.6);
       neonTower.setTowerSpill(0xff3314, 2.1);
     }
   }
 
   function renderRedBlue(t) {
-    // Photo 7 look: Top 6 rows vivid red, Bottom 6 rows deep neon blue, Diamond golden-orange
     const { rows, cols } = neonTower;
     for (let r = 0; r < rows; r++) {
       const isTop = r >= rows / 2;
@@ -106,12 +102,11 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       }
     }
     neonTower.commitCells();
-    neonTower.setDiamondState(0xff8c1a, 2.6);
+    neonTower.setDiamondState(0xff8c1a, 2.7);
     neonTower.setTowerSpill(0xcc44aa, 1.9);
   }
 
   function renderMulticolor(t) {
-    // Photo 8 look: Pastel Neo-Color shimmer (coral red, warm white, mint green, sky blue, amber)
     const { rows, cols } = neonTower;
     const palette = [
       [1.55, 0.32, 0.24], // coral red
@@ -140,12 +135,11 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       }
     }
     neonTower.commitCells();
-    neonTower.setDiamondState(0xff4e1c, 2.4);
+    neonTower.setDiamondState(0xff4e1c, 2.5);
     neonTower.setTowerSpill(0xff8866, 2.0);
   }
 
   function renderSpiralChase(t) {
-    // Electronic brain rotating diagonal ribbon chase
     const { rows, cols } = neonTower;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -162,16 +156,11 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       }
     }
     neonTower.commitCells();
-    neonTower.setDiamondState(0xffaa22, 2.5);
+    neonTower.setDiamondState(0xffaa22, 2.6);
     neonTower.setTowerSpill(0xff6644, 2.0);
   }
 
   function renderOpeningCeremony(t) {
-    // 1963.1.13 00:00 Historical Opening Ceremony Sequence (16 sec loop):
-    // 0.0 - 7.6s: Gondola rises 1F -> 9F lighting each luminous ceiling sequentially
-    // 7.6 - 9.0s: San-ai collar & belt ignite
-    // 9.0 - 11.4s: Roof neon tower cascades bottom-to-top in warm gold/coral
-    // 11.4 - 16.0s: Full triumphant illumination (matching Photo 2!)
     const elapsed = (t - modeStartTime) % 17.5;
     const { rows, cols } = neonTower;
 
@@ -208,19 +197,17 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
   }
 
   function renderMusicSync(t) {
-    // 120 BPM (2 beats/sec) electronic-brain music-synchronized equalizer & harmonic color bands
     if (audioEnabled && audioCtx && audioCtx.state === 'running') {
       while (nextBeatTime < audioCtx.currentTime + 0.12) {
         triggerSynthBeat(audioCtx, nextBeatTime, beatIndex);
         beatIndex++;
-        nextBeatTime += 0.25; // 1/8th note at 120 BPM
+        nextBeatTime += 0.25;
       }
     }
 
     const { rows, cols } = neonTower;
-    const beatPhase = t * 2.0; // 120 BPM
+    const beatPhase = t * 2.0;
     for (let c = 0; c < cols; c++) {
-      // Symmetrical 6-band harmonic spectrum wrapped around 36 columns
       const band = Math.abs(((c % 12) - 5.5) / 5.5);
       const energy =
         0.35 +
@@ -235,11 +222,11 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
         if (r < barHeight) {
           const hFrac = r / rows;
           if (hFrac < 0.4) {
-            neonTower.setCellColor(r, c, 0.15, 0.65, 1.65); // deep blue bass
+            neonTower.setCellColor(r, c, 0.15, 0.65, 1.65);
           } else if (hFrac < 0.72) {
-            neonTower.setCellColor(r, c, 1.55, 0.95, 0.22); // warm gold mid
+            neonTower.setCellColor(r, c, 1.55, 0.95, 0.22);
           } else {
-            neonTower.setCellColor(r, c, 1.7, 0.22, 0.12); // crimson peak
+            neonTower.setCellColor(r, c, 1.7, 0.22, 0.12);
           }
         } else {
           neonTower.setCellColor(r, c, 0.14, 0.08, 0.16);
@@ -248,7 +235,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     }
     neonTower.commitCells();
     const beatPulse = 0.75 + 0.25 * Math.pow(Math.max(0, Math.sin(beatPhase * Math.PI)), 2);
-    neonTower.setDiamondState(0xff8418, 2.6 * beatPulse);
+    neonTower.setDiamondState(0xff8418, 2.7 * beatPulse);
     neonTower.setTowerSpill(0xff6633, 2.0 * beatPulse);
   }
 
@@ -258,7 +245,6 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       return;
     }
 
-    // Aviation beacon slow blink
     neonTower.setBeacon(Math.sin(t * 2.4) > -0.2);
 
     if (mode === 'opening1963') {
@@ -266,7 +252,6 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       return;
     }
 
-    // Standard full interior & collar lighting
     building.setAllFloorsBrightness(timePreset.interiorBrightness);
     collar.setLighting(true, 1.0);
     banners.setBrightness(timePreset.interiorBrightness);
@@ -282,7 +267,6 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     } else if (mode === 'musicSync') {
       renderMusicSync(t);
     } else {
-      // Auto Electronic-Brain Program: cycles every 7 seconds
       const seg = Math.floor((t - modeStartTime) / 7.0) % 4;
       if (seg === 0) renderFullRed(t, duskContrast);
       else if (seg === 1) renderRedBlue(t);

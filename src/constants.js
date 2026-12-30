@@ -5,7 +5,7 @@ export const DIM = {
   // Overall heights
   BUILDING_HEIGHT: 31.0,       // Top of 9F eaves (old 100-shaku limit)
   TOTAL_HEIGHT: 48.0,          // Top of roof neon tower crown
-  ANTENNA_TOP: 50.2,           // Roof lightning rod / mast tip
+  ANTENNA_TOP: 50.6,           // Roof lightning rod / mast tip
 
   // Glass cylinder (1F - 9F)
   CYL_RADIUS: 7.10,            // Outer radius (diameter 14.2 m)
@@ -44,19 +44,21 @@ export const DIM = {
   TOWER_BOTTOM: 35.1,
   TOWER_TOP: 47.9,
   TOWER_CROWN_TOP: 48.0,
-  TOWER_INNER_RADIUS: 7.12,    // Glowing light drum behind lattice
-  TOWER_LATTICE_RADIUS: 7.45,  // Outer lattice grid radius (diameter 14.9 m)
+  TOWER_INNER_RADIUS: 7.06,    // Back reflector behind vertical neon tubes
+  TOWER_TUBE_RADIUS: 7.22,     // 3D vertical glass neon tube ring
+  TOWER_LATTICE_RADIUS: 7.46,  // Outer 3D aluminum X-lattice radius (diameter 14.92 m)
   TOWER_COLS: 36,              // 36 columns around 360 deg (10 deg each)
   TOWER_ROWS: 12,              // 12 vertical rows (~1.067 m each)
 
   // Mitsubishi Three-Diamond (スリーダイヤ) mounted on 3 faces (120 deg apart)
-  DIAMOND_RADIUS: 7.66,        // Proud of the outer lattice
+  // Proportions matched to Photo 1 & Photo 8: top tip reaches ~47.15 m, lower tips ~41.8 m
+  DIAMOND_RADIUS: 7.56,        // Cylindrically wrapped proud of the outer lattice
   DIAMOND_FACES: 3,            // 3 faces at 120 deg intervals
   DIAMOND_BASE_ANGLES: [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3],
-  DIAMOND_CENTER_Y: 43.35,     // Upper-middle of the 12-row drum
-  DIAMOND_LENGTH: 3.15,        // Length of each rhombus from hub to tip
-  DIAMOND_HALF_W: 1.05,        // Half-width of each rhombus (60/120 deg proportion)
-  DIAMOND_DEPTH: 0.32,
+  DIAMOND_CENTER_Y: 43.75,     // Hub height matching upper-drum placement in photos
+  DIAMOND_LENGTH: 3.38,        // Length of each rhombus from hub to tip
+  DIAMOND_HALF_W: 1.12,        // Half-width of each rhombus (true 60/120 deg proportion)
+  DIAMOND_DEPTH: 0.34,
 
   // Rear Ricoh Watch clock wing (tucked behind cylinder, -Z / -X quadrant)
   REAR_WING_WIDTH: 9.2,
@@ -71,34 +73,22 @@ export const BELT_PRESETS = {
   english1963: {
     id: 'english1963',
     label: '1963 開館期 (MITSUBISHI ELECTRIC MFG. CO.)',
-    text: 'MITSUBISHI ELECTRIC MFG. CO.   ★   MITSUBISHI ELECTRIC MFG. CO.   ★   ',
     style: 'english1963',
-    bgColor: '#f3f1e8',
-    fgColor: '#191a1e',
   },
   hiragana1963: {
     id: 'hiragana1963',
     label: '1963 開館期 (みつびしでんき)',
-    text: 'みつびしでんき   ・   みつびしでんき   ・   みつびしでんき   ・   ',
     style: 'hiragana1963',
-    bgColor: '#f5f2ea',
-    fgColor: '#1c1d22',
   },
   kanji1965: {
     id: 'kanji1965',
     label: '1965頃 (三菱電機)',
-    text: '三菱電機   ・   三菱電機   ・   三菱電機   ・   三菱電機   ・   ',
     style: 'kanji1965',
-    bgColor: '#eef3f8',
-    fgColor: '#141923',
   },
   neocolor1968: {
     id: 'neocolor1968',
     label: '1968頃 (三菱カラーテレビ ネオカラー)',
-    text: '三菱カラーテレビ  ネオカラー  三菱電機  ',
     style: 'neocolor1968',
-    bgColor: '#f4f7f9',
-    fgColor: '#15202b',
   },
 };
 
@@ -139,9 +129,9 @@ export const TIME_PRESETS = {
     fillColor: 0xff9966,
     fillIntensity: 0.18,
     exposure: 1.08,
-    bloomStrength: 1.05,
-    bloomRadius: 0.45,
-    bloomThreshold: 0.38,
+    bloomStrength: 1.08,
+    bloomRadius: 0.46,
+    bloomThreshold: 0.36,
     interiorBrightness: 1.0,
     neonOn: true,
   },
@@ -160,9 +150,9 @@ export const TIME_PRESETS = {
     fillColor: 0x6a80b8,
     fillIntensity: 0.42,
     exposure: 1.02,
-    bloomStrength: 0.72,
+    bloomStrength: 0.74,
     bloomRadius: 0.40,
-    bloomThreshold: 0.52,
+    bloomThreshold: 0.50,
     interiorBrightness: 0.85,
     neonOn: true,
   },
@@ -216,8 +206,8 @@ export const CAMERA_PRESETS = {
   neonClose: {
     id: 'neonClose',
     label: '屋上ネオン塔 クローズアップ',
-    pos: [15, 42, 20],
-    target: [0, 40.5, 0],
+    pos: [14, 41.5, 19],
+    target: [0, 40.2, 0],
   },
   glassClose: {
     id: 'glassClose',

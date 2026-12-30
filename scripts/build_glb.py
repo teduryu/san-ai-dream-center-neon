@@ -16,10 +16,16 @@ import struct
 import numpy as np
 
 
+def project_to_cylinder(lx, ly, lz, base_angle, base_radius, center_y):
+    theta = base_angle + lx / base_radius
+    r = base_radius + lz
+    return (math.sin(theta) * r, center_y + ly, math.cos(theta) * r)
+
+
 class GlbBuilder:
     def __init__(self):
         self.materials = []
-        self.buckets = {}  # mat_idx -> list of (positions, normals, indices)
+        self.buckets = {}
 
     def add_material(self, name, base_color, metallic=0.1, roughness=0.6,
                      emissive=None, alpha_mode="OPAQUE", double_sided=False):
@@ -62,7 +68,6 @@ class GlbBuilder:
         cy, sy = math.cos(rot_y), math.sin(rot_y)
 
         def xform(v, is_dir=False):
-            # Local Z rotation then Y rotation (YXZ)
             x1 = v[0] * cz - v[1] * sz
             y1 = v[0] * sz + v[1] * cz
             z1 = v[2]
@@ -101,7 +106,6 @@ class GlbBuilder:
             idx.extend([b, b + 2, b + 3, b, b + 3, b + 1])
 
         if not open_ended:
-            # Top cap
             top_center = len(pos)
             pos.append((cx, y1, cz))
             nrm.append((0.0, 1.0, 0.0))
@@ -112,7 +116,6 @@ class GlbBuilder:
             for i in range(segs):
                 idx.extend([top_center, top_center + 1 + i, top_center + 2 + i])
 
-            # Bottom cap
             bot_center = len(pos)
             pos.append((cx, y0, cz))
             nrm.append((0.0, -1.0, 0.0))
@@ -158,66 +161,115 @@ class GlbBuilder:
                 idx.extend([a, b, b + 1, a, b + 1, a + 1])
         self.add_mesh(mat_idx, pos, nrm, idx)
 
-    def add_three_diamond(self, mat_idx, angle_y, radius, center_y, length=3.15, half_w=1.05, depth=0.32):
-        # 3 extruded rhombuses facing outward at angle_y
-        cy, sy = math.cos(angle_y), math.sin(angle_y)
-        cx, cz = sy * radius, cy * radius
+    def add_tube_polyline(self, mat_idx, points_3d, radius=0.044, radial_segs=6):
+        pts = [np.asarray(p, dtype=np.float32) for p in points_3d]
+        if len(pts) < 2:
+            return
+        pos, nrm, idx = [], [], []
+        for i, p in enumerate(pts):
+            if i == 0:
+                tangent = pts[1] - pts[0]
+            elif i == len(pts) - 1:
+                tangent = pts[-1] - pts[-2]
+            else:
+                tangent = pts[i + 1] - pts[i - 1]
+            tn = np.linalg.norm(tangent)
+            tangent = tangent / (tn if tn > 1e-6 else 1.0)
+            up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+            if abs(np.dot(tangent, up)) > 0.92:
+                up = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+            side1 = np.cross(tangent, up)
+            side1 /= np.linalg.norm(side1)
+            side2 = np.cross(tangent, side1)
 
+            for j in range(radial_segs + 1):
+                a = (j / radial_segs) * math.pi * 2.0
+                d = math.cos(a) * side1 + math.sin(a) * side2
+                pos.append(tuple(p + d * radius))
+                nrm.append(tuple(d))
+        stride = radial_segs + 1
+        for i in range(len(pts) - 1):
+            for j in range(radial_segs):
+                a = i * stride + j
+                b = (i + 1) * stride + j
+                idx.extend([a, b, b + 1, a, b + 1, a + 1])
+        self.add_mesh(mat_idx, pos, nrm, idx)
+
+    def add_curved_three_diamond(self, mat_idx, angle_y, radius, center_y,
+                                 length=3.38, half_w=1.12, depth=0.34, subs=8):
         for k in range(3):
             rz = -k * (2.0 * math.pi / 3.0)
             cz_r, sz_r = math.cos(rz), math.sin(rz)
-            poly = [
-                (0.0, 0.0),
-                (-half_w, length * 0.5),
-                (0.0, length),
-                (half_w, length * 0.5),
-            ]
 
-            def xf(lx, ly, lz, is_dir=False):
-                x1 = lx * cz_r - ly * sz_r
-                y1 = lx * sz_r + ly * cz_r
-                z1 = lz
-                x2 = x1 * cy + z1 * sy
-                y2 = y1
-                z2 = -x1 * sy + z1 * cy
-                if is_dir:
-                    return (x2, y2, z2)
-                return (cx + x2, center_y + y2, cz + z2)
+            def rhombus_xy(u, v):
+                x0 = (v - u) * half_w
+                y0 = (u + v) * (length * 0.5)
+                return (x0 * cz_r - y0 * sz_r, x0 * sz_r + y0 * cz_r)
 
             pos, nrm, idx = [], [], []
-            # Front face (+Z = depth)
-            nf = xf(0, 0, 1, True)
-            for px, py in poly:
-                pos.append(xf(px, py, depth))
-                nrm.append(nf)
-            idx.extend([0, 1, 2, 0, 2, 3])
+            stride = subs + 1
 
-            # Back face (Z = 0)
-            nb = xf(0, 0, -1, True)
-            b0 = len(pos)
-            for px, py in poly:
-                pos.append(xf(px, py, 0.0))
-                nrm.append(nb)
-            idx.extend([b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2])
+            # Front curved face
+            for i in range(subs + 1):
+                u = i / subs
+                for j in range(subs + 1):
+                    v = j / subs
+                    lx, ly = rhombus_xy(u, v)
+                    p = project_to_cylinder(lx, ly, depth, angle_y, radius, center_y)
+                    theta = angle_y + lx / radius
+                    pos.append(p)
+                    nrm.append((math.sin(theta), 0.0, math.cos(theta)))
+            for i in range(subs):
+                for j in range(subs):
+                    a = i * stride + j
+                    b = (i + 1) * stride + j
+                    c = (i + 1) * stride + (j + 1)
+                    d = i * stride + (j + 1)
+                    idx.extend([a, d, c, a, c, b])
 
-            # 4 Side walls
-            for i in range(4):
-                p0 = poly[i]
-                p1 = poly[(i + 1) % 4]
-                dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-                ln = math.hypot(dx, dy) or 1.0
-                ns = xf(dy / ln, -dx / ln, 0.0, True)
-                sb = len(pos)
-                pos.extend([
-                    xf(p0[0], p0[1], 0.0),
-                    xf(p1[0], p1[1], 0.0),
-                    xf(p1[0], p1[1], depth),
-                    xf(p0[0], p0[1], depth),
-                ])
-                nrm.extend([ns] * 4)
-                idx.extend([sb, sb + 1, sb + 2, sb, sb + 2, sb + 3])
+            # Perimeter curved side walls
+            perim = (
+                [(i / subs, 0.0) for i in range(subs)]
+                + [(1.0, j / subs) for j in range(subs)]
+                + [(i / subs, 1.0) for i in range(subs, 0, -1)]
+                + [(0.0, j / subs) for j in range(subs, 0, -1)]
+                + [(0.0, 0.0)]
+            )
+            wb = len(pos)
+            for u, v in perim:
+                lx, ly = rhombus_xy(u, v)
+                theta = angle_y + lx / radius
+                pos.append(project_to_cylinder(lx, ly, 0.0, angle_y, radius, center_y))
+                nrm.append((math.sin(theta), 0.0, math.cos(theta)))
+                pos.append(project_to_cylinder(lx, ly, depth, angle_y, radius, center_y))
+                nrm.append((math.sin(theta), 0.0, math.cos(theta)))
+            for m in range(len(perim) - 1):
+                b0 = wb + m * 2
+                b1 = wb + (m + 1) * 2
+                idx.extend([b0, b1, b1 + 1, b0, b1 + 1, b0 + 1])
 
             self.add_mesh(mat_idx, pos, nrm, idx)
+
+    def add_san_ai_neon_3d(self, mat_idx, base_angle, collar_radius, center_y):
+        strokes = [
+            [(-1.08, 0.56), (-1.22, 0.66), (-1.44, 0.62), (-1.54, 0.44), (-1.46, 0.22),
+             (-1.22, 0.06), (-1.06, -0.14), (-1.12, -0.38), (-1.36, -0.50), (-1.66, -0.46), (-1.78, -0.30)],
+            [(-0.58, 0.14), (-0.76, 0.18), (-0.92, 0.02), (-0.94, -0.22), (-0.80, -0.34),
+             (-0.62, -0.20), (-0.52, 0.12), (-0.58, -0.28), (-0.44, -0.32)],
+            [(-0.36, 0.14), (-0.42, -0.32), (-0.38, -0.02), (-0.20, 0.16), (-0.08, 0.06),
+             (-0.14, -0.32), (0.02, -0.28)],
+            [(0.14, -0.05), (0.36, -0.02)],
+            [(0.86, 0.14), (0.68, 0.18), (0.52, 0.02), (0.50, -0.22), (0.64, -0.34),
+             (0.82, -0.20), (0.92, 0.12), (0.86, -0.28), (1.02, -0.30)],
+            [(1.22, 0.16), (1.14, -0.26), (1.26, -0.32), (1.40, -0.22)],
+        ]
+        neon_r = collar_radius + 0.16
+        for pts in strokes:
+            pts3d = [project_to_cylinder(lx, ly, 0.0, base_angle, neon_r, center_y) for lx, ly in pts]
+            self.add_tube_polyline(mat_idx, pts3d, radius=0.044, radial_segs=6)
+        # Dot above 'i'
+        dp = project_to_cylinder(1.26, 0.36, 0.0, base_angle, neon_r, center_y)
+        self.add_cylinder(mat_idx, dp, 0.06, 0.08, segs=8)
 
     def write_glb(self, out_path):
         bin_chunks = bytearray()
@@ -325,21 +377,23 @@ class GlbBuilder:
 def build_san_ai_glb(out_path):
     b = GlbBuilder()
 
-    m_stainless = b.add_material("StainlessSteel", [0.83, 0.85, 0.89, 1.0], metallic=0.85, roughness=0.25)
-    m_spandrel = b.add_material("SpandrelMetal", [0.60, 0.64, 0.68, 1.0], metallic=0.60, roughness=0.35)
+    m_stainless = b.add_material("StainlessSteel", [0.85, 0.87, 0.90, 1.0], metallic=0.86, roughness=0.22)
+    m_spandrel = b.add_material("SpandrelMetal", [0.62, 0.65, 0.70, 1.0], metallic=0.64, roughness=0.32)
     m_glass = b.add_material("CurvedGlass", [0.74, 0.83, 0.91, 0.30], metallic=0.1, roughness=0.08,
                              alpha_mode="BLEND", double_sided=True)
     m_concrete = b.add_material("ConcreteSlab", [0.79, 0.76, 0.72, 1.0], metallic=0.05, roughness=0.82)
     m_core = b.add_material("CenterCore", [0.49, 0.48, 0.45, 1.0], metallic=0.08, roughness=0.78)
     m_luminous = b.add_material("LuminousCeiling2000lx", [1.0, 0.96, 0.85, 1.0], metallic=0.0, roughness=0.4,
                                 emissive=[1.0, 0.85, 0.55], double_sided=True)
-    m_dark = b.add_material("DarkCollarMetal", [0.11, 0.12, 0.14, 1.0], metallic=0.5, roughness=0.42)
-    m_belt = b.add_material("IlluminatedBelt", [0.96, 0.95, 0.91, 1.0], metallic=0.05, roughness=0.35,
+    m_dark = b.add_material("DarkCollarMetal", [0.10, 0.11, 0.13, 1.0], metallic=0.58, roughness=0.40)
+    m_sanai_neon = b.add_material("SanAiRedNeon", [1.0, 0.23, 0.18, 1.0], metallic=0.08, roughness=0.2,
+                                  emissive=[1.0, 0.15, 0.10])
+    m_belt = b.add_material("IlluminatedBelt", [0.96, 0.95, 0.91, 1.0], metallic=0.05, roughness=0.34,
                             emissive=[0.85, 0.82, 0.76])
-    m_lattice = b.add_material("LatticeAluminum", [0.91, 0.93, 0.94, 1.0], metallic=0.35, roughness=0.42)
+    m_lattice = b.add_material("LatticeAluminum", [0.93, 0.94, 0.94, 1.0], metallic=0.38, roughness=0.38)
     m_neon_red = b.add_material("NeonDrumRed", [1.0, 0.20, 0.10, 1.0], metallic=0.0, roughness=0.3,
                                 emissive=[1.0, 0.18, 0.08])
-    m_diamond = b.add_material("MitsubishiThreeDiamond", [1.0, 0.48, 0.10, 1.0], metallic=0.25, roughness=0.42,
+    m_diamond = b.add_material("MitsubishiThreeDiamond", [1.0, 0.48, 0.10, 1.0], metallic=0.30, roughness=0.44,
                                emissive=[1.0, 0.45, 0.08])
     m_rear_stone = b.add_material("RearWingStone", [0.56, 0.53, 0.50, 1.0], metallic=0.05, roughness=0.86)
     m_podium = b.add_material("PodiumDarkStone", [0.23, 0.24, 0.26, 1.0], metallic=0.12, roughness=0.75)
@@ -355,10 +409,8 @@ def build_san_ai_glb(out_path):
         b.add_ring_disk(m_luminous, yt - 0.22, 2.45, 6.60, segs=48)
         b.add_torus(m_stainless, yb + (yt - yb) * 0.52, 7.11, 0.032, major_segs=48, tube_segs=6)
 
-    # Roof slab at 31.0 m
     b.add_cylinder(m_spandrel, (0.0, 30.85, 0.0), 7.15, 0.45, segs=48)
 
-    # 24 Stainless Mullions & Curved Glass Curtain Wall
     for i in range(24):
         a = (i / 24.0) * math.pi * 2.0
         b.add_box(m_stainless, (math.sin(a) * 7.10, 15.5, math.cos(a) * 7.10), (0.11, 31.0, 0.18), rot_y=a)
@@ -368,18 +420,22 @@ def build_san_ai_glb(out_path):
     ca = math.pi * 0.25
     b.add_cylinder(m_stainless, (math.sin(ca) * 7.28, 11.25, math.cos(ca) * 7.28), 0.92, 0.12, segs=24, open_ended=True)
 
-    # Low-rise flanking walls & Rear Ricoh Watch Wing
+    # Flanking walls & Rear Ricoh Watch Wing
     for fa in (-math.pi * 0.62, math.pi * 0.62):
         b.add_box(m_podium, (math.sin(fa) * 8.2, 3.8, math.cos(fa) * 8.2), (4.6, 7.6, 1.4), rot_y=fa + math.pi / 2)
     b.add_box(m_rear_stone, (-5.8, 14.2, -8.6), (9.2, 28.4, 7.8))
 
-    # 2. Recessed San-ai Dark Collar (31.0 - 33.2 m) & Illuminated Belt (33.2 - 35.1 m)
-    b.add_cylinder(m_dark, (0.0, 32.1, 0.0), 6.85, 2.2, segs=48)
-    b.add_cylinder(m_belt, (0.0, 34.15, 0.0), 7.36, 1.9, segs=64)
-    b.add_torus(m_stainless, 33.24, 7.40, 0.06, major_segs=64, tube_segs=6)
-    b.add_torus(m_stainless, 35.06, 7.40, 0.06, major_segs=64, tube_segs=6)
+    # 2. Recessed Fluted San-ai Dark Collar (31.0 - 33.2 m) + 3D Cursive Neon Logo + Belt (33.2 - 35.1 m)
+    b.add_cylinder(m_dark, (0.0, 32.1, 0.0), 6.85, 2.2, segs=64)
+    for k in range(3):
+        a = k * (2.0 * math.pi / 3.0)
+        b.add_san_ai_neon_3d(m_sanai_neon, a, 6.85, 32.06)
 
-    # 3. Main Roof Neon Tower (35.1 - 48.0 m): Inner Neon Drum + 36x12 3D X-Lattice
+    b.add_cylinder(m_belt, (0.0, 34.15, 0.0), 7.36, 1.9, segs=64)
+    b.add_torus(m_stainless, 33.25, 7.405, 0.065, major_segs=64, tube_segs=6)
+    b.add_torus(m_stainless, 35.05, 7.405, 0.065, major_segs=64, tube_segs=6)
+
+    # 3. Main Roof Neon Tower (35.1 - 48.0 m): Inner Neon Drum + Deep 36x12 3D X-Lattice
     drum_bot, drum_top = 35.1, 47.9
     drum_h = drum_top - drum_bot
     cols, rows = 36, 12
@@ -388,39 +444,41 @@ def build_san_ai_glb(out_path):
 
     b.add_cylinder(m_neon_red, (0.0, drum_bot + drum_h * 0.5, 0.0), 7.12, drum_h, segs=48)
 
-    # 36 vertical ribs
     for c in range(cols):
         a = c * d_theta
-        b.add_box(m_lattice, (math.sin(a) * 7.33, drum_bot + drum_h * 0.5, math.cos(a) * 7.33),
-                  (0.085, drum_h + 0.08, 0.34), rot_y=a)
+        b.add_box(m_lattice, (math.sin(a) * 7.32, drum_bot + drum_h * 0.5, math.cos(a) * 7.32),
+                  (0.092, drum_h + 0.12, 0.42), rot_y=a)
 
-    # 13 horizontal rings
     for r in range(rows + 1):
-        b.add_torus(m_lattice, drum_bot + r * row_h, 7.45, 0.055, major_segs=72, tube_segs=6)
+        b.add_torus(m_lattice, drum_bot + r * row_h, 7.46, 0.06, major_segs=72, tube_segs=6)
 
-    # 36 x 12 X-brace + cross-bar star louvers
-    outer_w = 2.0 * 7.45 * math.tan(d_theta * 0.5)
+    outer_w = 2.0 * 7.46 * math.tan(d_theta * 0.5)
     diag_len = math.hypot(outer_w * 0.92, row_h * 0.92)
     diag_ang = math.atan2(row_h, outer_w)
     for r in range(rows):
         y = drum_bot + (r + 0.5) * row_h
         for c in range(cols):
             a = (c + 0.5) * d_theta
-            px, pz = math.sin(a) * 7.41, math.cos(a) * 7.41
-            b.add_box(m_lattice, (px, y, pz), (diag_len, 0.036, 0.14), rot_y=a, rot_z=diag_ang)
-            b.add_box(m_lattice, (px, y, pz), (diag_len, 0.036, 0.14), rot_y=a, rot_z=-diag_ang)
-            b.add_box(m_lattice, (px, y, pz), (0.034, row_h * 0.92, 0.12), rot_y=a)
-            b.add_box(m_lattice, (px, y, pz), (outer_w * 0.92, 0.034, 0.12), rot_y=a)
+            px, pz = math.sin(a) * 7.40, math.cos(a) * 7.40
+            b.add_box(m_lattice, (px, y, pz), (diag_len, 0.040, 0.22), rot_y=a, rot_z=diag_ang)
+            b.add_box(m_lattice, (px, y, pz), (diag_len, 0.040, 0.22), rot_y=a, rot_z=-diag_ang)
+            b.add_box(m_lattice, (px, y, pz), (0.038, row_h * 0.94, 0.18), rot_y=a)
+            b.add_box(m_lattice, (px, y, pz), (outer_w * 0.94, 0.038, 0.18), rot_y=a)
 
-    # 3x Mitsubishi Three-Diamond at 120 deg intervals
+    # 3x Cylindrically-Wrapped Mitsubishi Three-Diamond at 120 deg intervals
     for k in range(3):
         a = k * (2.0 * math.pi / 3.0)
-        b.add_three_diamond(m_diamond, a, 7.66, 43.35)
+        b.add_curved_three_diamond(m_diamond, a, 7.56, 43.75, length=3.38, half_w=1.12, depth=0.34)
 
-    # Roof crown cap (48.0 m), handrail, and lightning mast (50.2 m)
-    b.add_cylinder(m_spandrel, (0.0, 47.89, 0.0), 7.53, 0.22, segs=48)
-    b.add_torus(m_stainless, 48.95, 7.00, 0.035, major_segs=48, tube_segs=6)
-    b.add_cylinder(m_stainless, (0.0, 49.1, 0.0), 0.07, 2.2, segs=12)
+    # Roof crown cap (48.0 m), penthouse hatch, double handrail, 6 davits & lightning mast (50.6 m)
+    b.add_cylinder(m_spandrel, (0.0, 47.88, 0.0), 7.54, 0.24, segs=64)
+    b.add_cylinder(m_dark, (0.0, 48.68, 0.0), 2.6, 1.35, segs=24)
+    b.add_torus(m_stainless, 48.52, 7.04, 0.032, major_segs=48, tube_segs=6)
+    b.add_torus(m_stainless, 49.02, 7.04, 0.032, major_segs=48, tube_segs=6)
+    for i in range(6):
+        a = (i / 6.0) * math.pi * 2.0 + math.pi / 6.0
+        b.add_box(m_spandrel, (math.sin(a) * 6.71, 48.58, math.cos(a) * 6.71), (0.28, 1.15, 0.28), rot_y=a)
+    b.add_cylinder(m_stainless, (0.0, 49.3, 0.0), 0.07, 2.6, segs=12)
 
     size_bytes, vert_count = b.write_glb(out_path)
     print(f"Wrote {out_path} ({size_bytes / 1024:.1f} KB, ~{vert_count:,} vertices)")
