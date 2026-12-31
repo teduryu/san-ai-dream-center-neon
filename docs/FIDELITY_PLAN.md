@@ -1,0 +1,99 @@
+# San-ai Dream Center (1963) 実物再現 Fidelity Plan
+
+1963年（昭和38年）1月13日開館当時の**三愛ドリームセンター**（設計：林昌二／日建設計）および**三菱電機 屋上ネオン塔**を、実寸スケール（`1 unit = 1.0 m`・軒高 `31.0 m`・塔頂 `48.0 m`）で細部まで再現するためのマスター台帳・作業計画です。
+
+## 運用ルール（ミス・漏れ防止ガバナンス）
+
+1. **ID管理（Single Source of Truth）**: 全改善項目に `F-01`〜`F-34` の一意IDを付与し、1 PR あたり 2〜4 ID に絞って実装・マージする。
+2. **マジックナンバー禁止**: 新規ジオメトリの座標・寸法はすべて `src/constants.js` の `DIM` 定数から相対計算する。
+3. **根拠区分**:
+   - `[VERIFIED]`: 一次史料・公的記録・建築専門誌・開館期写真等で確認済みの仕様。
+   - `[ASSUMED]`: 公開Web資料だけでは厳密な数値・細部が未確定のため、写真比率や当時工法から妥当推定した仕様（後日一次資料入手時に差し替え対象）。
+4. **5視点 × 3時間帯ビジュアル検収ゲート（毎PR必須）**:
+   - 対象カメラ: `ginza4` / `neonClose` / `glassClose` / `entranceClose` / `rearClock`
+   - 対象時間帯: `night` / `dusk` / `day`
+   - 確認事項: 白飛び再発なし、Zファイティングなし、透過順（`renderOrder`/`depthWrite`）破綻なし、浮遊メッシュなし、コンソールエラー0、ドローコール `< 250`（反復パーツは `InstancedMesh` 化）。
+5. **自動整合チェック**: PR作成前に `python3 scripts/check_sync.py` を実行し、`src/constants.js`・`index.html`・`scripts/build_glb.py`・本台帳の整合を確認する。
+
+---
+
+## Fidelity Ledger（全34項目）
+
+### Phase 0: 計画基盤・クリーンアップ・回帰チェック土台（PR-01）
+
+| ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| `F-01` | [x] | PR-01 | `[VERIFIED]` | `docs/FIDELITY_PLAN.md` | 全34項目のID付きFidelity台帳と検収ゲートを策定 |
+| `F-02` | [x] | PR-01 | `[VERIFIED]` | `index.html`, `src/constants.js`, `src/core/renderer.js`, `README.md` | 未使用の旧r128 Bloom CDN 6本・未使用 `bloom*` 定数・デッド分岐・README誤記・カメラ選択肢ラベルズレを除去 |
+| `F-03` | [x] | PR-01 | `[VERIFIED]` | `scripts/check_sync.py` | `constants.js` ↔ `build_glb.py` の主要寸法一致・HTMLプリセット整合・Fidelity台帳集計を行う自動検証スクリプトを導入 |
+
+### Phase 1: 光学・レンダリング基盤の刷新（PR-02〜PR-03）
+
+| ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| `F-04` | [ ] | PR-02 | `[VERIFIED]` | `index.html`, `src/core/renderer.js`, `src/main.js` | Three.js r128 → r160+（ES Modules / `importmap`）へ移行し、`HalfFloatType` レンダーターゲットの `EffectComposer` + `UnrealBloomPass` + `OutputPass` を導入 |
+| `F-05` | [ ] | PR-02 | `[VERIFIED]` | `src/core/renderer.js`, `src/constants.js` | `ACESFilmicToneMapping` と連携した選択的ブルームの閾値・強度を確立し、`neonClose` 近接・逆光角でも白飛びしないネオンハレーションを実現 |
+| `F-06` | [ ] | PR-03 | `[ASSUMED]` | `src/core/renderer.js` | 銀座四丁目（和光・森永地球儀・街灯・路面光）の光源分布を反映した高解像度PMREM環境マップへ刷新し、曲面ガラスと凸面黒鏡の映り込みを向上 |
+| `F-07` | [ ] | PR-03 | `[VERIFIED]` | `src/builders/building.js`, `src/core/materials.js` | 曲面ガラスに24分割パネルの目地・シーリングとカスタムフレネル反射を導入し、背面90°の網入り曲げガラス（250枚）の近接視認性を強化 |
+| `F-08` | [ ] | PR-03 | `[ASSUMED]` | `src/core/renderer.js`, `src/core/materials.js` | 地面にアスファルトの微細ラフネスと夜間反射を導入し、交差点の照り返しを表現 |
+
+### Phase 2: 屋上ネオン広告塔・サインの物理工作物化（PR-04〜PR-06）
+
+| ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| `F-09` | [ ] | PR-04 | `[VERIFIED]` | `src/builders/neonTower.js` | 1,296本の縦ネオン管に1.5〜2m間隔の電極折り返し・ゴムキャップ／ブーツ・碍子付き支持金物を `InstancedMesh` で追加 |
+| `F-10` | [ ] | PR-04 | `[ASSUMED]` | `src/builders/neonTower.js` | ネオン塔背面フレームに高圧ネオントランス箱・配線コンジット・配電盤を配置 |
+| `F-11` | [ ] | PR-04 | `[ASSUMED]` | `src/builders/neonTower.js` | 屋上トラスに籠付き昇降タラップ（梯子）、避雷針の突針・引き下げ導線を追加 |
+| `F-12` | [ ] | PR-05 | `[VERIFIED]` | `src/builders/collar.js`, `src/core/geometry.js` | 外周電照帯文字（`MITSUBISHI ELECTRIC MFG. CO.` 等の4プリセット）を2Dテクスチャから立体チャンネル文字／ネオン管表現へ刷新 |
+| `F-13` | [ ] | PR-05 | `[VERIFIED]` | `src/builders/neonTower.js`, `src/controls/sequencer.js` | 屋上ダビットから吊り下げる窓拭き用ゴンドラ本体＋吊りワイヤーを実装（`opening1963` モードでは1F→RF昇降を連動） |
+| `F-14` | [ ] | PR-05 | `[VERIFIED]` | `src/core/geometry.js`, `src/builders/neonTower.js` | 三菱スリーダイヤのマテリアルを3面独立化し、管端支持具と背面フレームへの取付ブラケットを追加 |
+| `F-15` | [ ] | PR-06 | `[VERIFIED]` | `src/controls/sequencer.js` | リレー式フラッシャー特有の瞬時スナップ点灯と蛍光体の微細残光カーブを導入 |
+| `F-16` | [ ] | PR-06 | `[VERIFIED]` | `src/controls/sequencer.js` | `musicSync` をサイン波疑似アニメから Web Audio API `AnalyserNode` の実FFT帯域連動へ刷新 |
+
+### Phase 3: 建築本体・裏手サービス棟・低層部アートの精密化（PR-07〜PR-09）
+
+| ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| `F-17` | [ ] | PR-07 | `[ASSUMED]` | `src/builders/building.js` | 裏手サービス棟4面の無地石箱に非常階段扉・スリット窓・給排気ルーバー・竪樋・連結送水管・搬入口を追加 |
+| `F-18` | [ ] | PR-07 | `[VERIFIED]` | `src/builders/building.js` | 屋上ペントハウス（PH）に点検扉・ルーバー・タラップ・冷却塔等の屋上設備を追加 |
+| `F-19` | [ ] | PR-07 | `[VERIFIED]` | `src/builders/building.js`, `src/core/geometry.js` | `RICOH WATCH` 文字盤を平面 `PlaneGeometry` から直付け立体文字＋文字盤照明器具へ刷新 |
+| `F-20` | [ ] | PR-08 | `[VERIFIED]` | `src/builders/building.js` | 1Fエントランスにガラス扉パネル本体・床レール／マット・風除室・自動ドア機構・サブ出入口を実装 |
+| `F-21` | [ ] | PR-08 | `[VERIFIED]` | `src/builders/building.js` | ステンレスサッシの押し出し断面・水切り、PC24分割スラブ目地、ペリメーター空調吹出口を追加 |
+| `F-22` | [ ] | PR-08 | `[VERIFIED]` | `src/builders/building.js`, `src/core/materials.js` | 1Fテナントサイン（三愛化粧品等）および建築銘板・定礎板を配置 |
+| `F-23` | [ ] | PR-09 | `[VERIFIED]` | `src/builders/building.js` | コイコリン（「ごろべえ」「のんき」）をノルウェー産御影石の塊感・ノミ跡・顔・尾・首輪ハート模様を持つ高精細メッシュへ刷新＋台座ブロンズ銘板に銘文追加 |
+| `F-24` | [ ] | PR-09 | `[ASSUMED]` | `src/builders/building.js` | 4F翼壁の旗竿に先端フィニアル・ロープ・社旗（切替可能）を追加 |
+
+### Phase 4: 1963年開館当時の内装・光天井の本格再現（PR-10〜PR-11）
+
+| ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| `F-25` | [ ] | PR-10 | `[VERIFIED]` | `src/builders/building.js`, `src/core/materials.js` | 全9階の全面光天井に立体ルーバー格子と蛍光灯の微細な色ムラを追加 |
+| `F-26` | [ ] | PR-10 | `[VERIFIED]` | `src/builders/building.js` | 市村清考案の「金属紐の簾（すだれ）式カーテン」を各階窓際へ展開し、ペリメーター転落防止手すりを追加 |
+| `F-27` | [ ] | PR-10 | `[VERIFIED]` | `src/builders/building.js` | 2層ペア階段（4F–5F / 6F–7F / 8F–9F）の踏板・手すり子・照明、中心コアのEV三方枠・階数インジケーター・ホール光漏れを追加 |
+| `F-28` | [ ] | PR-11 | `[VERIFIED]` | `src/builders/building.js` | 1F三愛化粧品（資生堂・マックスファクター円形カウンター・陳列群）、2F三愛婦人服（マネキン・ラック・帽子スタンド）、3F催事場、4F〜9F三菱電機スカイリング（ダイヤトーン音響・家電）の1963年実テナント展示を配置 |
+
+### Phase 5: 1963年・銀座四丁目交差点の周辺文脈（PR-12）
+
+| ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| `F-29` | [ ] | PR-12 | `[VERIFIED]` | `src/core/renderer.js`, `src/builders/streetscape.js` | 中央通り（幅員約27m）・晴海通り（幅員約18m）の舗装・横断歩道・歩道タイル・縁石・街路灯・信号機・地下鉄銀座駅出入口（A2側）を実装 |
+| `F-30` | [ ] | PR-12 | `[VERIFIED]` | `src/builders/streetscape.js` | 1963年当時の東京都電軌道・架線柱および三愛寄贈の円筒形銀座四丁目交番を配置 |
+| `F-31` | [ ] | PR-12 | `[VERIFIED]` | `src/builders/streetscape.js`, `index.html` | 遠景コンテキスト（和光・三越・1963年低層2階建て商店群・森永地球儀ネオン遠景シルエット）をUIトグル付きで追加 |
+
+### Phase 6: GLB完全同期＆最終品質保証（PR-13〜PR-14）
+
+| ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| `F-32` | [ ] | PR-13 | `[VERIFIED]` | `scripts/build_glb.py` | `build_glb.py` にUV出力とプロシージャルテクスチャ埋め込み（電照帯・リコー時計・光天井・石張り・網入りガラス等）を導入 |
+| `F-33` | [ ] | PR-13 | `[VERIFIED]` | `scripts/build_glb.py` | Web版（PR #6〜Phase 4）の全主要ジオメトリ（1,296管、3Dスリーダイヤ、凸面黒鏡136枚、キャノピー、コイコリン、スカイクロック針、裏手設備、1F扉、屋上トラスKブレース・ゴンドラ等）を完全同期し `--lod high|standard` を提供 |
+| `F-34` | [ ] | PR-14 | `[VERIFIED]` | `README.md`, `docs/SPEC.md`, `docs/FIDELITY_PLAN.md` | 全視点・時間帯でのFPS／ドローコール最終検収、`[ASSUMED]` 項目の一次資料照合、ドキュメント最終更新 |
+
+---
+
+## 一次資料で最終裏取りすべき未確定パラメータ
+
+公開Web資料だけでは完全照合できていない以下の項目は、『新建築』1963年3月号（第38巻3号）・『空間と技術：日建設計・林グループの軌跡』（1973年）・『照明学会誌』（1963年）・三菱電機／昭和ネオンのアーカイブ写真等を参照できた段階で `src/constants.js` を更新する。
+
+1. **構造寸法**: 円筒外径（現状 `14.20 m`）、中心コア径（現状 `4.40 m`、一部Web資料に `2.7 m` / `7.7 m` の記載あり）、各階階高・スラブ厚・マリオン断面実寸。
+2. **ネオン塔仕様**: 縦ネオン管の実本数・管径・色配列、スリーダイヤの厳密な寸法、1963年1月13日開館当日の電照帯文字表記。
+3. **細部仕様**: 1963年当時の曲面ガラスの色味、光天井ルーバーピッチと色温度（K）、4F翼壁の `RICOH` 刻印が開館当初からあったか後年追加か、非常用進入口（赤三角）の有無。

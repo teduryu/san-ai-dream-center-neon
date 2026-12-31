@@ -175,10 +175,7 @@ export function createRendererBundle(canvas) {
   scene.add(fillLight);
 
   // Direct native WebGLRenderer path: preserves true ACESFilmicToneMapping, toneMappingExposure,
-  // sRGBEncoding, and hardware MSAA, completely preventing Three.js r128 EffectComposer/UnrealBloomPass
-  // un-tonemapped 8-bit white blowout on zoom or viewing-angle changes.
-  const composer = null;
-  const bloomPass = null;
+  // sRGBEncoding, and hardware MSAA (HalfFloat HDR selective bloom planned in Phase 1 / PR-02).
 
   function applyTimePreset(presetId) {
     const p = TIME_PRESETS[presetId] || TIME_PRESETS.night;
@@ -197,11 +194,6 @@ export function createRendererBundle(canvas) {
     fillLight.intensity = p.fillIntensity;
 
     renderer.toneMappingExposure = p.exposure;
-    if (bloomPass) {
-      bloomPass.strength = p.bloomStrength;
-      bloomPass.radius = p.bloomRadius;
-      bloomPass.threshold = p.bloomThreshold;
-    }
 
     if (presetId === 'day') {
       groundMat.color.setHex(0x6e737b);
@@ -225,17 +217,10 @@ export function createRendererBundle(canvas) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
-    if (composer) {
-      composer.setSize(w, h);
-    }
   }
 
   function render() {
-    if (composer) {
-      composer.render();
-    } else {
-      renderer.render(scene, camera);
-    }
+    renderer.render(scene, camera);
   }
 
   return {
