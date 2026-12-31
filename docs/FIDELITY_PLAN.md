@@ -33,9 +33,9 @@
 | :--- | :---: | :---: | :---: | :--- | :--- |
 | `F-04` | [x] | PR-02 | `[VERIFIED]` | `index.html`, `src/core/renderer.js`, `src/main.js` | Three.js r128 → r160+（ES Modules / `importmap`）へ移行し、`HalfFloatType` レンダーターゲットの `EffectComposer` + `UnrealBloomPass` + `OutputPass` を導入 |
 | `F-05` | [x] | PR-02 | `[VERIFIED]` | `src/core/renderer.js`, `src/constants.js` | `ACESFilmicToneMapping` と連携した選択的ブルームの閾値・強度を確立し、`neonClose` 近接・逆光角でも白飛びしないネオンハレーションを実現 |
-| `F-06` | [ ] | PR-03 | `[ASSUMED]` | `src/core/renderer.js` | 銀座四丁目（和光・森永地球儀・街灯・路面光）の光源分布を反映した高解像度PMREM環境マップへ刷新し、曲面ガラスと凸面黒鏡の映り込みを向上 |
-| `F-07` | [ ] | PR-03 | `[VERIFIED]` | `src/builders/building.js`, `src/core/materials.js` | 曲面ガラスに24分割パネルの目地・シーリングとカスタムフレネル反射を導入し、背面90°の網入り曲げガラス（250枚）の近接視認性を強化 |
-| `F-08` | [ ] | PR-03 | `[ASSUMED]` | `src/core/renderer.js`, `src/core/materials.js` | 地面にアスファルトの微細ラフネスと夜間反射を導入し、交差点の照り返しを表現 |
+| `F-06` | [x] | PR-03 | `[ASSUMED]` | `src/core/renderer.js` | 銀座四丁目（和光・森永地球儀・街灯・路面光）の光源分布を反映した高解像度PMREM環境マップへ刷新し、曲面ガラスと凸面黒鏡の映り込みを向上 |
+| `F-07` | [x] | PR-03 | `[VERIFIED]` | `src/builders/building.js`, `src/core/materials.js` | 曲面ガラスに24分割パネルの目地・シーリングとカスタムフレネル反射を導入し、背面90°の網入り曲げガラス（250枚）の近接視認性を強化 |
+| `F-08` | [x] | PR-03 | `[ASSUMED]` | `src/core/renderer.js`, `src/core/materials.js` | 地面にアスファルトの微細ラフネスと夜間反射を導入し、交差点の照り返しを表現 |
 
 ### Phase 2: 屋上ネオン広告塔・サインの物理工作物化（PR-04〜PR-06）
 
