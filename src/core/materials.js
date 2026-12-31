@@ -29,14 +29,15 @@ export function createMaterials() {
   });
 
   const glassCurtain = new THREE.MeshPhysicalMaterial({
-    color: 0xc4daf0,
-    metalness: 0.10,
-    roughness: 0.06,
+    color: 0xb8d0e8,
+    metalness: 0.08,
+    roughness: 0.16,
     transparent: true,
-    opacity: 0.28,
-    reflectivity: 0.95,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    opacity: 0.22,
+    reflectivity: 0.45,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 0.55,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -44,14 +45,16 @@ export function createMaterials() {
   // Shinko Glass of Toyama fire-code curved wire-reinforced glass (rear bays)
   const wireTex = createWireGlassTexture();
   const wireGlassCurtain = new THREE.MeshPhysicalMaterial({
-    color: 0xb8cde0,
+    color: 0xaec4d8,
     map: wireTex,
-    metalness: 0.14,
-    roughness: 0.12,
+    metalness: 0.10,
+    roughness: 0.22,
     transparent: true,
-    opacity: 0.38,
-    reflectivity: 0.85,
-    clearcoat: 0.9,
+    opacity: 0.32,
+    reflectivity: 0.40,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 0.45,
     side: THREE.DoubleSide,
     depthWrite: false,
   });

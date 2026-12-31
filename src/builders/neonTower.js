@@ -28,7 +28,7 @@ export function buildNeonTower(materials) {
   const reflectorGeo = new THREE.BoxGeometry(cellW, rowH * 0.90, 0.06);
   const reflectorMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
-    toneMapped: false,
+    toneMapped: true,
   });
   const reflectorInst = new THREE.InstancedMesh(reflectorGeo, reflectorMat, totalCells);
 
@@ -36,7 +36,7 @@ export function buildNeonTower(materials) {
   const tubeGeo = new THREE.CylinderGeometry(0.036, 0.036, rowH * 0.84, 6);
   const tubeMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
-    toneMapped: false,
+    toneMapped: true,
   });
   const tubeInst = new THREE.InstancedMesh(tubeGeo, tubeMat, totalTubes);
 
@@ -333,8 +333,8 @@ export function buildNeonTower(materials) {
       tmpTubeColor.setRGB(0.68, 0.70, 0.73);
       tmpReflColor.setRGB(0.16, 0.17, 0.19);
     } else {
-      tmpTubeColor.setRGB(r * 0.72, g * 0.72, b * 0.72);
-      tmpReflColor.setRGB(r * 0.28, g * 0.28, b * 0.28);
+      tmpTubeColor.setRGB(r * 0.88, g * 0.88, b * 0.88);
+      tmpReflColor.setRGB(r * 0.36, g * 0.36, b * 0.36);
     }
     reflectorInst.setColorAt(cIdx, tmpReflColor);
     const tBase = cIdx * tubesPerCell;
