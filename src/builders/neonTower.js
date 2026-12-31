@@ -82,6 +82,104 @@ export function buildNeonTower(materials) {
   tubeInst.instanceColor.needsUpdate = true;
   root.add(reflectorInst, tubeInst);
 
+  // 3b. F-09: Neon Tube Physical Hardware — Electrode Rubber Boots, Porcelain Insulators & Y-Clips
+  //     (all InstancedMesh so 7,776 hardware micro-parts cost only 3 draw calls!)
+  const porcelainMat = new THREE.MeshStandardMaterial({
+    color: 0xe6e4dc,
+    roughness: 0.22,
+    metalness: 0.05,
+  });
+  const bootGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.075, 6);
+  const insulatorGeo = new THREE.CylinderGeometry(0.020, 0.026, 0.14, 6);
+  insulatorGeo.rotateX(Math.PI / 2);
+  const clipGeo = new THREE.BoxGeometry(0.090, 0.026, 0.036);
+
+  const bootInst = new THREE.InstancedMesh(bootGeo, materials.gasketRubber, totalTubes * 2);
+  const insulatorInst = new THREE.InstancedMesh(insulatorGeo, porcelainMat, totalTubes * 2);
+  const clipInst = new THREE.InstancedMesh(clipGeo, materials.stainless, totalTubes * 2);
+
+  let hwIdx = 0;
+  const bootYOff = rowH * 0.41;
+  const insYOff = rowH * 0.28;
+  const insRadius = (DIM.TOWER_INNER_RADIUS + DIM.TOWER_TUBE_RADIUS) * 0.5;
+  for (let r = 0; r < rows; r++) {
+    const y = DIM.TOWER_BOTTOM + (r + 0.5) * rowH;
+    for (let c = 0; c < cols; c++) {
+      const aCenter = (c + 0.5) * dTheta;
+      for (let t = 0; t < tubesPerCell; t++) {
+        const aTube = aCenter + (t - 1) * (dTheta * 0.27);
+        const sT = Math.sin(aTube);
+        const cT = Math.cos(aTube);
+
+        for (const sgn of [-1, 1]) {
+          // Electrode rubber boot/cap at top & bottom tube bend-backs
+          dummy.position.set(sT * (DIM.TOWER_TUBE_RADIUS - 0.012), y + sgn * bootYOff, cT * (DIM.TOWER_TUBE_RADIUS - 0.012));
+          dummy.rotation.set(0, aTube, 0);
+          dummy.updateMatrix();
+          bootInst.setMatrixAt(hwIdx, dummy.matrix);
+
+          // Porcelain stand-off insulator bridging reflector bay to neon tube
+          dummy.position.set(sT * insRadius, y + sgn * insYOff, cT * insRadius);
+          dummy.rotation.set(0, aTube, 0);
+          dummy.updateMatrix();
+          insulatorInst.setMatrixAt(hwIdx, dummy.matrix);
+
+          // Stainless Y-bracket clip cradling the glass tube
+          dummy.position.set(sT * (DIM.TOWER_TUBE_RADIUS - 0.016), y + sgn * insYOff, cT * (DIM.TOWER_TUBE_RADIUS - 0.016));
+          dummy.rotation.set(0, aTube, 0);
+          dummy.updateMatrix();
+          clipInst.setMatrixAt(hwIdx, dummy.matrix);
+
+          hwIdx++;
+        }
+      }
+    }
+  }
+  [bootInst, insulatorInst, clipInst].forEach((inst) => {
+    inst.instanceMatrix.needsUpdate = true;
+    root.add(inst);
+  });
+
+  // 3c. F-10: High-Voltage Neon Transformer Boxes & Electrical Conduits behind reflector bays
+  const xfCols = 12;
+  const xfRows = 6;
+  const xfGeo = new THREE.BoxGeometry(0.34, 0.26, 0.22);
+  const xfInst = new THREE.InstancedMesh(xfGeo, materials.darkMetal, xfCols * xfRows);
+  const conduitVGeo = new THREE.CylinderGeometry(0.028, 0.028, drumH, 6);
+  const conduitVInst = new THREE.InstancedMesh(conduitVGeo, materials.spandrelMat, xfCols);
+
+  let xfIdx = 0;
+  for (let i = 0; i < xfCols; i++) {
+    const a = (i / xfCols) * Math.PI * 2 + dTheta * 0.5;
+    const sA = Math.sin(a);
+    const cA = Math.cos(a);
+
+    dummy.position.set(sA * (DIM.TOWER_INNER_RADIUS - 0.07), DIM.TOWER_BOTTOM + drumH / 2, cA * (DIM.TOWER_INNER_RADIUS - 0.07));
+    dummy.rotation.set(0, a, 0);
+    dummy.updateMatrix();
+    conduitVInst.setMatrixAt(i, dummy.matrix);
+
+    for (let j = 0; j < xfRows; j++) {
+      const y = DIM.TOWER_BOTTOM + (j * 2 + 1.0) * rowH;
+      dummy.position.set(sA * (DIM.TOWER_INNER_RADIUS - 0.10), y, cA * (DIM.TOWER_INNER_RADIUS - 0.10));
+      dummy.rotation.set(0, a, 0);
+      dummy.updateMatrix();
+      xfInst.setMatrixAt(xfIdx++, dummy.matrix);
+    }
+  }
+  xfInst.instanceMatrix.needsUpdate = true;
+  conduitVInst.instanceMatrix.needsUpdate = true;
+  root.add(xfInst, conduitVInst);
+
+  // Horizontal feeder conduit rings every 2 rows
+  const conduitRingGeo = new THREE.TorusGeometry(DIM.TOWER_INNER_RADIUS - 0.06, 0.022, 6, 48);
+  conduitRingGeo.rotateX(Math.PI / 2);
+  for (let j = 0; j < xfRows; j++) {
+    const ring = new THREE.Mesh(conduitRingGeo, materials.spandrelMat);
+    ring.position.y = DIM.TOWER_BOTTOM + (j * 2 + 1.0) * rowH;
+    root.add(ring);
+  }
+
   // 4. Deep 3D White-Painted Aluminum X-Lattice Louver Grid (36 cols x 12 rows)
   const vRibGeo = new THREE.BoxGeometry(0.092, drumH + 0.12, 0.42);
   const vRibInst = new THREE.InstancedMesh(vRibGeo, materials.latticeAluminum, cols);
@@ -331,6 +429,107 @@ export function buildNeonTower(materials) {
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), beaconMat);
   beacon.position.y = DIM.ANTENNA_TOP + 0.05;
   root.add(beacon);
+
+  // 6b. F-10: Rooftop Weatherproof Electrical Distribution Cabinets & Junction Boxes
+  const panelGeo = new THREE.BoxGeometry(0.95, 1.32, 0.44);
+  const jboxGeo = new THREE.BoxGeometry(0.32, 0.36, 0.18);
+  for (const ang of [Math.PI * 0.72, Math.PI * 1.18]) {
+    const cabGroup = new THREE.Group();
+    cabGroup.position.set(Math.sin(ang) * 4.85, DIM.TOWER_CROWN_TOP - 0.06, Math.cos(ang) * 4.85);
+    cabGroup.rotation.y = ang + Math.PI;
+    const cab = new THREE.Mesh(panelGeo, materials.spandrelMat);
+    cab.position.y = 0.66;
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.06, 0.52), materials.darkMetal);
+    hood.position.set(0, 1.35, 0.03);
+    const jbox = new THREE.Mesh(jboxGeo, materials.darkMetal);
+    jbox.position.set(0.68, 0.78, 0);
+    cabGroup.add(cab, hood, jbox);
+    root.add(cabGroup);
+  }
+
+  // 6c. F-11: Rear-Side Caged Vertical Maintenance Ladder (35.1 m -> 48.8 m)
+  const ladderAngle = Math.PI * 0.88; // Rear service-tower side, unobtrusive from Ginza 4-chome front
+  const ladderGroup = new THREE.Group();
+  ladderGroup.position.set(
+    Math.sin(ladderAngle) * (DIM.TOWER_LATTICE_RADIUS + 0.16),
+    DIM.TOWER_BOTTOM,
+    Math.cos(ladderAngle) * (DIM.TOWER_LATTICE_RADIUS + 0.16)
+  );
+  ladderGroup.rotation.y = ladderAngle;
+
+  const ladderH = (DIM.TOWER_CROWN_TOP + 0.85) - DIM.TOWER_BOTTOM;
+  const railSideGeo = new THREE.CylinderGeometry(0.022, 0.022, ladderH, 6);
+  for (const sx of [-0.22, 0.22]) {
+    const sideRail = new THREE.Mesh(railSideGeo, materials.stainless);
+    sideRail.position.set(sx, ladderH / 2, 0);
+    ladderGroup.add(sideRail);
+  }
+
+  // 45 instanced ladder rungs (0.30 m pitch)
+  const rungCount = Math.floor(ladderH / 0.30);
+  const rungGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.44, 6);
+  rungGeo.rotateZ(Math.PI / 2);
+  const rungInst = new THREE.InstancedMesh(rungGeo, materials.stainless, rungCount);
+  for (let i = 0; i < rungCount; i++) {
+    dummy.position.set(0, 0.25 + i * 0.30, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    rungInst.setMatrixAt(i, dummy.matrix);
+  }
+  rungInst.instanceMatrix.needsUpdate = true;
+  ladderGroup.add(rungInst);
+
+  // Safety cage hoops (starting 2.2 m above bottom) + 3 vertical cage straps
+  const cageStartY = 2.2;
+  const cageEndY = ladderH - 0.15;
+  const hoopGeo = new THREE.TorusGeometry(0.38, 0.016, 6, 16, Math.PI * 1.25);
+  hoopGeo.rotateX(Math.PI / 2);
+  hoopGeo.rotateY(-Math.PI * 0.125);
+  for (let y = cageStartY; y <= cageEndY; y += 1.05) {
+    const hoop = new THREE.Mesh(hoopGeo, materials.stainless);
+    hoop.position.set(0, y, 0.30);
+    ladderGroup.add(hoop);
+  }
+  const cageStrapH = cageEndY - cageStartY;
+  const cageStrapGeo = new THREE.BoxGeometry(0.032, cageStrapH, 0.012);
+  for (const ang of [-0.95, 0, 0.95]) {
+    const strap = new THREE.Mesh(cageStrapGeo, materials.stainless);
+    strap.position.set(Math.sin(ang) * 0.38, cageStartY + cageStrapH / 2, 0.30 + Math.cos(ang) * 0.38);
+    strap.rotation.y = ang;
+    ladderGroup.add(strap);
+  }
+  root.add(ladderGroup);
+
+  // 6d. F-11: Franklin Lightning Arrestor Prongs (Central Crown + 4 Perimeter Rods) & Copper Down-Conductors
+  const copperMat = new THREE.MeshStandardMaterial({
+    color: 0xb87344,
+    metalness: 0.84,
+    roughness: 0.32,
+  });
+  const prongGeo = new THREE.ConeGeometry(0.018, 0.38, 6);
+  // 3 angled secondary discharge prongs around central mast apex below aviation beacon
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const prong = new THREE.Mesh(prongGeo, copperMat);
+    prong.position.set(Math.sin(a) * 0.14, DIM.ANTENNA_TOP - 0.18, Math.cos(a) * 0.14);
+    prong.rotation.set(Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45);
+    root.add(prong);
+  }
+  // 4 perimeter lightning rods + vertical copper down-conductors along outer truss
+  const perimRodGeo = new THREE.CylinderGeometry(0.012, 0.022, 1.25, 6);
+  const downWireGeo = new THREE.CylinderGeometry(0.010, 0.010, drumH + 0.6, 5);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const rRod = DIM.TOWER_LATTICE_RADIUS - 0.22;
+    const rod = new THREE.Mesh(perimRodGeo, copperMat);
+    rod.position.set(Math.sin(a) * rRod, DIM.TOWER_CROWN_TOP + 1.55, Math.cos(a) * rRod);
+    const tip = new THREE.Mesh(prongGeo, copperMat);
+    tip.scale.setScalar(0.65);
+    tip.position.set(Math.sin(a) * rRod, DIM.TOWER_CROWN_TOP + 2.24, Math.cos(a) * rRod);
+    const wire = new THREE.Mesh(downWireGeo, copperMat);
+    wire.position.set(Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.16), DIM.TOWER_BOTTOM + drumH / 2 + 0.2, Math.cos(a) * (DIM.TOWER_LATTICE_RADIUS - 0.16));
+    root.add(rod, tip, wire);
+  }
 
   const towerLight = new THREE.PointLight(0xff4422, 32.0, 40, 1.5);
   towerLight.position.set(0, 41.5, 9.8);
