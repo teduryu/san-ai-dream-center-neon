@@ -97,17 +97,19 @@ export function createMaterials() {
   // Masayuki Nagare "Koi-korin" wing wall materials (7.pdf: sculpted bronze irregular frames + black convex mirrors)
   const bronzeTex = createBronzeFrameTexture();
   const koiKorinBronze = new THREE.MeshStandardMaterial({
-    color: 0x735638,
+    color: 0x8f6b44,
     map: bronzeTex,
-    roughness: 0.30,
-    metalness: 0.82,
+    emissive: new THREE.Color(0x281b0f),
+    emissiveIntensity: 0.32,
+    roughness: 0.34,
+    metalness: 0.58,
   });
 
   const convexBlackMirror = new THREE.MeshStandardMaterial({
-    color: 0x06080c,
-    roughness: 0.04,
-    metalness: 0.96,
-    envMapIntensity: 2.3,
+    color: 0x10141c,
+    roughness: 0.08,
+    metalness: 0.88,
+    envMapIntensity: 1.8,
   });
 
   const latticeAluminum = new THREE.MeshStandardMaterial({
@@ -134,7 +136,7 @@ export function createMaterials() {
     map: perfTex,
     emissive: new THREE.Color(0xff5e14),
     emissiveMap: perfTex,
-    emissiveIntensity: 2.2,
+    emissiveIntensity: 1.15,
     metalness: 0.30,
     roughness: 0.44,
   });
@@ -142,7 +144,7 @@ export function createMaterials() {
   const sanAiRedNeon = new THREE.MeshStandardMaterial({
     color: 0xff3b2f,
     emissive: new THREE.Color(0xff2619),
-    emissiveIntensity: 2.6,
+    emissiveIntensity: 1.35,
     roughness: 0.18,
     metalness: 0.08,
   });
@@ -394,7 +396,7 @@ export function createBeltTexture(presetId) {
 
   if (presetId === 'english1963') {
     ctx.fillStyle = '#15181e';
-    ctx.font = '900 225px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+    ctx.font = '900 132px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
     const reps = 2;
     for (let i = 0; i < reps; i++) {
       const cx = ((i + 0.5) / reps) * c.width;

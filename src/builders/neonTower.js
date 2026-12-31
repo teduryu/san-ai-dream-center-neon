@@ -314,13 +314,13 @@ export function buildNeonTower(materials) {
   const beaconMat = new THREE.MeshStandardMaterial({
     color: 0xff2211,
     emissive: new THREE.Color(0xff1100),
-    emissiveIntensity: 2.6,
+    emissiveIntensity: 1.4,
   });
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), beaconMat);
   beacon.position.y = DIM.ANTENNA_TOP + 0.05;
   root.add(beacon);
 
-  const towerLight = new THREE.PointLight(0xff4422, 1.8, 40, 1.5);
+  const towerLight = new THREE.PointLight(0xff4422, 0.75, 40, 1.5);
   towerLight.position.set(0, 41.5, 9.8);
   root.add(towerLight);
 
@@ -333,8 +333,8 @@ export function buildNeonTower(materials) {
       tmpTubeColor.setRGB(0.68, 0.70, 0.73);
       tmpReflColor.setRGB(0.16, 0.17, 0.19);
     } else {
-      tmpTubeColor.setRGB(r * 1.15, g * 1.15, b * 1.15);
-      tmpReflColor.setRGB(r * 0.46, g * 0.46, b * 0.46);
+      tmpTubeColor.setRGB(r * 0.72, g * 0.72, b * 0.72);
+      tmpReflColor.setRGB(r * 0.28, g * 0.28, b * 0.28);
     }
     reflectorInst.setColorAt(cIdx, tmpReflColor);
     const tBase = cIdx * tubesPerCell;
@@ -350,16 +350,16 @@ export function buildNeonTower(materials) {
 
   function setDiamondState(hexColor, emissiveIntensity) {
     materials.diamondFaceMat.emissive.setHex(hexColor);
-    materials.diamondFaceMat.emissiveIntensity = emissiveIntensity;
+    materials.diamondFaceMat.emissiveIntensity = emissiveIntensity * 0.48;
   }
 
   function setTowerSpill(hexColor, intensity) {
     towerLight.color.setHex(hexColor);
-    towerLight.intensity = intensity;
+    towerLight.intensity = intensity * 0.42;
   }
 
   function setBeacon(on) {
-    beaconMat.emissiveIntensity = on ? 2.8 : 0.1;
+    beaconMat.emissiveIntensity = on ? 1.5 : 0.1;
   }
 
   return {

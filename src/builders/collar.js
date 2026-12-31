@@ -88,7 +88,7 @@ export function buildCollarAndBelt(materials) {
     map: beltTextures.english1963,
     emissive: new THREE.Color(0xfff6e8),
     emissiveMap: beltTextures.english1963,
-    emissiveIntensity: 1.38,
+    emissiveIntensity: 0.52,
     roughness: 0.34,
     metalness: 0.08,
   });
@@ -124,9 +124,9 @@ export function buildCollarAndBelt(materials) {
   }
 
   function setLighting(neonOn, intensityScale = 1.0) {
-    sanAiNeonMat.emissiveIntensity = neonOn ? 2.8 * intensityScale : 0.08;
+    sanAiNeonMat.emissiveIntensity = neonOn ? 1.35 * intensityScale : 0.08;
     sanAiNeonMat.color.setHex(neonOn ? 0xff4233 : 0x7c1f1a);
-    beltMat.emissiveIntensity = neonOn ? 1.38 * intensityScale : 0.06;
+    beltMat.emissiveIntensity = neonOn ? 0.52 * intensityScale : 0.06;
   }
 
   return {
