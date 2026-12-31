@@ -1,5 +1,54 @@
 import { TIME_PRESETS } from '../constants.js';
 
+function createEnvTexture(presetId) {
+  const THREE = window.THREE;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  if (presetId === 'day') {
+    grad.addColorStop(0.0, '#4f83c4');
+    grad.addColorStop(0.45, '#c8dcef');
+    grad.addColorStop(0.55, '#a8afb8');
+    grad.addColorStop(1.0, '#5a5f66');
+  } else if (presetId === 'dusk') {
+    grad.addColorStop(0.0, '#1f1833');
+    grad.addColorStop(0.42, '#d4745c');
+    grad.addColorStop(0.55, '#593b47');
+    grad.addColorStop(1.0, '#1e1922');
+  } else {
+    grad.addColorStop(0.0, '#04060d');
+    grad.addColorStop(0.45, '#121a30');
+    grad.addColorStop(0.55, '#251a1d');
+    grad.addColorStop(1.0, '#090b10');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Subtle Ginza city neon reflection bokeh band near horizon for curved glass realism
+  if (presetId !== 'day') {
+    const colors = ['#ff4b2b', '#ffd27d', '#54a8ff', '#ff7b9c', '#ffffff'];
+    for (let i = 0; i < 42; i++) {
+      const x = ((i * 73) % 512);
+      const y = 112 + ((i * 29) % 44);
+      const r = 3 + (i % 5) * 2.2;
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.globalAlpha = presetId === 'night' ? 0.35 : 0.22;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1.0;
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.encoding = THREE.sRGBEncoding;
+  return tex;
+}
+
 export function createRendererBundle(canvas) {
   const THREE = window.THREE;
 
@@ -25,6 +74,14 @@ export function createRendererBundle(canvas) {
     0.2,
     600
   );
+
+  // Prebuild environment maps for glass/stainless reflections
+  const envMaps = {
+    night: createEnvTexture('night'),
+    dusk: createEnvTexture('dusk'),
+    day: createEnvTexture('day'),
+  };
+  scene.environment = envMaps.night;
 
   // Sky gradient dome
   const skyUniforms = {
@@ -62,11 +119,11 @@ export function createRendererBundle(canvas) {
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   scene.add(skyMesh);
 
-  // Architectural ground base plane (minimal Ginza corner plinth, keeping focus on building)
+  // Architectural ground base plane
   const groundMat = new THREE.MeshStandardMaterial({
     color: 0x161920,
-    roughness: 0.72,
-    metalness: 0.12,
+    roughness: 0.68,
+    metalness: 0.14,
   });
   const ground = new THREE.Mesh(new THREE.CircleGeometry(140, 64), groundMat);
   ground.rotation.x = -Math.PI / 2;
@@ -74,16 +131,27 @@ export function createRendererBundle(canvas) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Subtle architectural sidewalk ring around the building footprint
+  // Stepped architectural sidewalk plinth around the building footprint
   const plazaMat = new THREE.MeshStandardMaterial({
     color: 0x262930,
-    roughness: 0.82,
-    metalness: 0.05,
+    roughness: 0.78,
+    metalness: 0.06,
   });
-  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 16.8, 0.16, 48), plazaMat);
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(16.8, 17.1, 0.16, 64), plazaMat);
   plaza.position.set(-1.5, -0.08, -2.0);
   plaza.receiveShadow = true;
   scene.add(plaza);
+
+  // Subtle concentric granite curb ring directly around the cylinder base
+  const curbMat = new THREE.MeshStandardMaterial({
+    color: 0x3b3f48,
+    roughness: 0.62,
+    metalness: 0.10,
+  });
+  const curb = new THREE.Mesh(new THREE.CylinderGeometry(8.15, 8.28, 0.08, 48), curbMat);
+  curb.position.y = 0.04;
+  curb.receiveShadow = true;
+  scene.add(curb);
 
   // Lights
   const ambientLight = new THREE.HemisphereLight(0x26324d, 0x10131a, 0.6);
@@ -106,14 +174,9 @@ export function createRendererBundle(canvas) {
   fillLight.position.set(-28, 22, -24);
   scene.add(fillLight);
 
-  // Optional Bloom composer (graceful fallback if postprocessing globals unavailable)
   let composer = null;
   let bloomPass = null;
-  if (
-    THREE.EffectComposer &&
-    THREE.RenderPass &&
-    THREE.UnrealBloomPass
-  ) {
+  if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass) {
     composer = new THREE.EffectComposer(renderer);
     const renderPass = new THREE.RenderPass(scene, camera);
     composer.addPass(renderPass);
@@ -133,6 +196,7 @@ export function createRendererBundle(canvas) {
     skyUniforms.bottomColor.value.setHex(p.skyBottom);
     scene.fog.color.setHex(p.fogColor);
     scene.fog.density = p.fogDensity;
+    scene.environment = envMaps[presetId] || envMaps.night;
 
     ambientLight.color.setHex(p.ambientColor);
     ambientLight.intensity = p.ambientIntensity;
@@ -149,16 +213,18 @@ export function createRendererBundle(canvas) {
       bloomPass.threshold = p.bloomThreshold;
     }
 
-    // Ground tone adaptation
     if (presetId === 'day') {
       groundMat.color.setHex(0x6e737b);
       plazaMat.color.setHex(0x9a9da3);
+      curbMat.color.setHex(0xb4b7bd);
     } else if (presetId === 'dusk') {
       groundMat.color.setHex(0x28242e);
       plazaMat.color.setHex(0x413a46);
+      curbMat.color.setHex(0x574f5e);
     } else {
       groundMat.color.setHex(0x13161e);
       plazaMat.color.setHex(0x232732);
+      curbMat.color.setHex(0x323744);
     }
     return p;
   }
