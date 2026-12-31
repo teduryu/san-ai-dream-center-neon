@@ -152,24 +152,22 @@ export function createCurvedThreeDiamondGroup({
     const bezelGeo = new THREE.TubeGeometry(bezelCurve, 64, 0.048, 8, true);
     group.add(new THREE.Mesh(bezelGeo, bezelMat));
 
-    // 4. True 3D Curved Neon Glass Tubes on Front Face (outer loop + inner concentric loop + center spine, matching E3F6BCFE...)
+    // 4. Dense, Uniform Parallel 3D Curved Neon Glass Tubes filling the entire rhombus evenly edge-to-edge
+    //    (11 closely spaced parallel tubes per arm at identical luminance — true real-world neon tube density!)
     if (thisTubeMat) {
-      for (const [shrink, tubeR, segs] of [[0.07, 0.044, 52], [0.26, 0.036, 40]]) {
-        const loopPts = perimeterUV.map(([u, v]) => {
-          const [lx, ly] = rhombusXY(u, v, shrink);
-          const [wx, wy, wz] = projectToCylinder(lx, ly, depth + 0.034, baseAngle, baseRadius, centerY);
-          return new THREE.Vector3(wx, wy, wz);
-        });
-        const loopCurve = new THREE.CatmullRomCurve3(loopPts, true, 'catmullrom', 0.06);
-        group.add(new THREE.Mesh(new THREE.TubeGeometry(loopCurve, segs, tubeR, 6, true), thisTubeMat));
+      const tubeCount = 11;
+      for (let k = 0; k < tubeCount; k++) {
+        const u = 0.06 + (k / (tubeCount - 1)) * 0.88;
+        const pts = [];
+        for (let s = 0; s <= 6; s++) {
+          const v = 0.05 + (s / 6) * 0.90;
+          const [lx, ly] = rhombusXY(u, v, 0.0);
+          const [wx, wy, wz] = projectToCylinder(lx, ly, depth + 0.026, baseAngle, baseRadius, centerY);
+          pts.push(new THREE.Vector3(wx, wy, wz));
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.036, 6, false), thisTubeMat));
       }
-      const spinePts = [0.16, 0.38, 0.62, 0.84].map((t) => {
-        const [lx, ly] = rhombusXY(t, t, 0.0);
-        const [wx, wy, wz] = projectToCylinder(lx, ly, depth + 0.036, baseAngle, baseRadius, centerY);
-        return new THREE.Vector3(wx, wy, wz);
-      });
-      const spineCurve = new THREE.CatmullRomCurve3(spinePts);
-      group.add(new THREE.Mesh(new THREE.TubeGeometry(spineCurve, 16, 0.036, 6, false), thisTubeMat));
     }
   }
 

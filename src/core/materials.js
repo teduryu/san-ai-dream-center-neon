@@ -137,11 +137,10 @@ export function createMaterials() {
   const diamondFaceMat = new THREE.MeshStandardMaterial({
     color: 0x201c1c,
     map: perfTex,
-    emissive: new THREE.Color(0xff5e14),
-    emissiveMap: perfTex,
-    emissiveIntensity: 1.15,
-    metalness: 0.30,
-    roughness: 0.44,
+    emissive: new THREE.Color(0xff9818),
+    emissiveIntensity: 1.65,
+    metalness: 0.22,
+    roughness: 0.36,
   });
 
   const sanAiRedNeon = new THREE.MeshStandardMaterial({
