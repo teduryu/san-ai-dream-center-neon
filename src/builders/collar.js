@@ -1,9 +1,9 @@
+import * as THREE from 'three';
 import { DIM } from '../constants.js';
 import { createSanAiNeonLogo3D } from '../core/geometry.js';
 import { createBeltTexture } from '../core/materials.js';
 
 export function buildCollarAndBelt(materials) {
-  const THREE = window.THREE;
   const root = new THREE.Group();
   root.name = 'CollarAndBelt';
 

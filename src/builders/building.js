@@ -1,8 +1,8 @@
+import * as THREE from 'three';
 import { DIM } from '../constants.js';
 import { createRicohClockTexture } from '../core/materials.js';
 
 function createVintageCarSilhouette(bodyColorHex, materials) {
-  const THREE = window.THREE;
   const car = new THREE.Group();
 
   const bodyMat = new THREE.MeshStandardMaterial({
@@ -52,7 +52,6 @@ function createVintageCarSilhouette(bodyColorHex, materials) {
 }
 
 function createCurvedInnerStair(floorHeight, startAngle, materials) {
-  const THREE = window.THREE;
   const stair = new THREE.Group();
   const steps = 14;
   const rMid = 3.25;
@@ -86,7 +85,6 @@ function createCurvedInnerStair(floorHeight, startAngle, materials) {
  * matched to the close-up photographs in the 60th-anniversary book (7.pdf).
  */
 function createKoiKorinSculpture(materials) {
-  const THREE = window.THREE;
   const cat = new THREE.Group();
 
   // Compact crouching loaf-shaped dark-granite torso (~0.82 m long x 0.42 m tall)
@@ -129,7 +127,6 @@ function createKoiKorinSculpture(materials) {
  * (clearly visible on both left & right sides in the schematic and Photo 2).
  */
 function createTriangularCanopy(spanX, depthZ, thicknessY, mat) {
-  const THREE = window.THREE;
   const shape = new THREE.Shape();
   shape.moveTo(0, 0);
   shape.lineTo(spanX, 0);
@@ -145,7 +142,6 @@ function createTriangularCanopy(spanX, depthZ, thicknessY, mat) {
 }
 
 export function buildMainBuilding(materials) {
-  const THREE = window.THREE;
   const root = new THREE.Group();
   root.name = 'SanAiDreamCenterBuilding';
 
@@ -863,12 +859,12 @@ export function buildMainBuilding(materials) {
   root.add(rearWing);
 
   // Warm interior point lights
-  const warmLightLow = new THREE.PointLight(0xffd28c, 0.38, 22, 2.0);
+  const warmLightLow = new THREE.PointLight(0xffd28c, 26.0, 22, 2.0);
   warmLightLow.position.set(0, 5.5, 5.4);
   root.add(warmLightLow);
   interiorLights.push(warmLightLow);
 
-  const warmLightHigh = new THREE.PointLight(0xffd699, 0.30, 24, 2.0);
+  const warmLightHigh = new THREE.PointLight(0xffd699, 20.0, 24, 2.0);
   warmLightHigh.position.set(0, 21.0, 5.4);
   root.add(warmLightHigh);
   interiorLights.push(warmLightHigh);

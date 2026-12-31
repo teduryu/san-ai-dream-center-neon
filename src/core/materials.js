@@ -1,8 +1,8 @@
+import * as THREE from 'three';
 // Shared PBR materials and procedural high-resolution CanvasTextures
 // for signage, banners, perforated diamond faces, luminous ceilings, stone ashlar, wire glass, and clocks.
 
 export function createMaterials() {
-  const THREE = window.THREE;
 
   const stainless = new THREE.MeshStandardMaterial({
     color: 0xdbe1e9,
@@ -179,7 +179,6 @@ export function createMaterials() {
 
 // Radial 24-bay + concentric 4-ring 2,000-lux luminous ceiling diffuser texture (Photo 2)
 function createLuminousCeilingTexture() {
-  const THREE = window.THREE;
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 1024;
@@ -228,13 +227,12 @@ function createLuminousCeilingTexture() {
   }
 
   const tex = new THREE.CanvasTexture(c);
-  tex.encoding = THREE.sRGBEncoding;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 // Ashlar stone panel joint texture for Rear Ricoh Watch Clock Wing (Photos 1 & 2)
 function createStoneAshlarTexture() {
-  const THREE = window.THREE;
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
@@ -273,13 +271,12 @@ function createStoneAshlarTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 4);
-  tex.encoding = THREE.sRGBEncoding;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 // Diamond wire-reinforced glass texture (Shinko Glass of Toyama fire-code panels)
 function createWireGlassTexture() {
-  const THREE = window.THREE;
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
@@ -306,12 +303,11 @@ function createWireGlassTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(6, 18);
-  tex.encoding = THREE.sRGBEncoding;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 function createPerforatedTexture() {
-  const THREE = window.THREE;
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
@@ -346,12 +342,11 @@ function createPerforatedTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 3);
-  tex.encoding = THREE.sRGBEncoding;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 export function createBeltTexture(presetId) {
-  const THREE = window.THREE;
   const c = document.createElement('canvas');
   c.width = 4096;
   c.height = 384;
@@ -455,13 +450,12 @@ export function createBeltTexture(presetId) {
   }
 
   const tex = new THREE.CanvasTexture(c);
-  tex.encoding = THREE.sRGBEncoding;
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
 }
 
 function createBronzeFrameTexture() {
-  const THREE = window.THREE;
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
@@ -506,12 +500,11 @@ function createBronzeFrameTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 4);
-  tex.encoding = THREE.sRGBEncoding;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 export function createRicohClockTexture() {
-  const THREE = window.THREE;
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
@@ -538,12 +531,11 @@ export function createRicohClockTexture() {
   }
 
   const tex = new THREE.CanvasTexture(c);
-  tex.encoding = THREE.sRGBEncoding;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 export function createVerticalBannerTexture({ bg, fg, accent, lines, topMark = false }) {
-  const THREE = window.THREE;
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 1536;
@@ -601,6 +593,6 @@ export function createVerticalBannerTexture({ bg, fg, accent, lines, topMark = f
   });
 
   const tex = new THREE.CanvasTexture(c);
-  tex.encoding = THREE.sRGBEncoding;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }

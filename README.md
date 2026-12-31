@@ -9,14 +9,14 @@
   - 竣工当時の象徴であった各階 **2,000ルクス光天井**、センターコア、展示台・間仕切りの内装シルエット
   - 3F–4F間の無文字盤リング時計 **スカイクロック（リコー時計）**、低層基壇（流政之モチーフ側壁＆コイコリン像台座）、背面の **RICOH WATCH 時計棟**
 - **36列×12段 立体格子ネオン塔 ＆ 3面スリーダイヤ**
-  - 昼間は白塗装アルミのX字立体格子と暗色パンチングメタルのスリーダイヤ、夜間は `ACESFilmicToneMapping` とハードウェアMSAAによる高輝度3Dネオン管発光を再現
+  - 昼間は白塗装アルミのX字立体格子と暗色パンチングメタルのスリーダイヤ、夜間は HalfFloat HDR `EffectComposer` + 選択的 `UnrealBloomPass` + `OutputPass`（`ACESFilmicToneMapping`）による白飛びしない3Dネオン管発光とハレーションを再現
 - **年代・広告・点灯モードのリアルタイム切替**
   - **帯広告切替**: `MITSUBISHI ELECTRIC MFG. CO.`（1963開館期）／`みつびしでんき`／`三菱電機`／`三菱カラーテレビ ネオカラー`
   - **ガラス面懸垂幕切替**: なし（1963開館時）／`三菱電機ショールーム`／`三菱カラーテレビ カラット6 (TOKYO 1964)`／`未来を開発する 三菱電機`
   - **電子頭脳ネオン演出**: オートプログラム／1963.1.13 開館点灯式シーケンス／全面深紅／赤・青ツートン／多色ネオカラー・ウェーブ／音楽連動リズム
   - **時間帯プリセット**: 夜景・夕景（トワイライト）・昼景
 - **ゼロビルド ES Modules ＆ glTF 2.0 (`.glb`) 書き出し**
-  - ブラウザだけでそのまま動作するネイティブ ES Modules + Three.js r128 構成
+  - ブラウザだけでそのまま動作するネイティブ ES Modules (`importmap`) + Three.js r170 構成
   - `scripts/build_glb.py` により単体バイナリ `.glb`（`1 unit = 1 m`）を生成可能
 
 ## ローカルでの起動
@@ -43,7 +43,7 @@ python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963.glb
 │   ├── constants.js        # 実寸定数（1 unit = 1 m）・プリセット定義
 │   ├── main.js             # アプリ初期化・アニメーションループ・UI制御
 │   ├── core/
-│   │   ├── renderer.js     # WebGL2 + ACESFilmicToneMapping + 昼/夕/夜ライティング
+│   │   ├── renderer.js     # WebGL2 + HalfFloat HDR Bloom + ACESFilmic + 昼/夕/夜ライティング
 │   │   ├── materials.js    # PBR材質・電照帯/懸垂幕/時計 CanvasTexture 生成
 │   │   └── geometry.js     # 曲面パネル・菱形ジオメトリヘルパー
 │   ├── builders/

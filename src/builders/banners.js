@@ -1,9 +1,9 @@
+import * as THREE from 'three';
 import { DIM } from '../constants.js';
 import { createCurvedStripGeometry } from '../core/geometry.js';
 import { createVerticalBannerTexture } from '../core/materials.js';
 
 export function buildGlassBanners() {
-  const THREE = window.THREE;
   const root = new THREE.Group();
   root.name = 'GlassCurtainBanners';
 
