@@ -564,22 +564,33 @@ export function buildMainBuilding(materials) {
   const anchorX = Math.sin(anchorTheta) * DIM.CYL_RADIUS;
   const anchorZ = Math.cos(anchorTheta) * DIM.CYL_RADIUS;
 
-  // Shared 3D black convex mirror dome geometry (flattened ellipsoid pillow protruding from each bronze frame cell)
-  const mirrorDomeGeo = new THREE.SphereGeometry(0.32, 14, 10);
+  // Custom 3D Rectangular Convex Mirror Pane geometry:
+  // Straight rectangular edges fitted tightly inside the bronze lattice, with smooth pillow convexity in Z!
+  const rectMirrorGeo = new THREE.PlaneGeometry(1.0, 1.0, 8, 12);
+  {
+    const pos = rectMirrorGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i); // -0.5 .. +0.5
+      const py = pos.getY(i); // -0.5 .. +0.5
+      const bulge = Math.cos(px * Math.PI) * Math.cos(py * Math.PI);
+      pos.setZ(i, bulge * 0.075);
+    }
+    rectMirrorGeo.computeVertexNormals();
+  }
 
   function buildFoldingScreenWing(dir) {
     const wg = new THREE.Group();
     wg.position.set(dir * anchorX, 0, anchorZ);
     wg.rotation.y = dir * wingAng;
 
-    // Main 4-story structural backing wall (height = 14.4 m, dark architectural stone rear + bronze front)
+    // Main 4-story structural backing wall (height = 14.4 m)
     const wall = new THREE.Mesh(new THREE.BoxGeometry(wingLen, wingH, wingThk), materials.rearStone);
     wall.position.set(dir * (wingLen * 0.5), wingH / 2, -wingThk * 0.5);
     wall.castShadow = true;
     wall.receiveShadow = true;
     wg.add(wall);
 
-    // Top bronze/stainless parapet coping at 4F roof line (y = 14.46 m)
+    // Top bronze parapet coping at 4F roof line (y = 14.46 m)
     const coping = new THREE.Mesh(
       new THREE.BoxGeometry(wingLen + 0.14, 0.20, wingThk + 0.16),
       materials.koiKorinBronze
@@ -587,59 +598,102 @@ export function buildMainBuilding(materials) {
     coping.position.set(dir * (wingLen * 0.5), wingH + 0.06, -wingThk * 0.5);
     wg.add(coping);
 
-    // Full 4-story sculpted bronze backing plate on front face (+Z)
-    const bronzePlate = new THREE.Mesh(
-      new THREE.BoxGeometry(wingLen - 0.08, wingH - 0.12, 0.06),
-      materials.koiKorinBronze
+    // Dark recessed mirror-backing plate on front face (+Z)
+    const backPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(wingLen - 0.04, wingH - 0.06, 0.04),
+      materials.darkMetal
     );
-    bronzePlate.position.set(dir * (wingLen * 0.5), wingH / 2, 0.02);
-    wg.add(bronzePlate);
+    backPlate.position.set(dir * (wingLen * 0.5), wingH / 2, 0.02);
+    wg.add(backPlate);
 
-    // Sculpted bronze irregular vertical ribs & staggered cross-bars (ブロンズの変形枠, 7.pdf close-up!)
-    const cols = 7;
-    const rows = 11;
-    const cellW = (wingLen - 0.36) / cols;
-    const cellH = (wingH - 0.44) / rows;
+    // Authentic Masayuki Nagare "Koi-korin" Staggered Rectangular Bronze Lattice (ずれた格子状, 7.pdf close-up!):
+    // 8 tall vertical columns; odd columns are offset vertically by half a pane height (running-bond staggered grid)
+    const cols = 8;
+    const rows = 8;
+    const padX = 0.12;
+    const padY = 0.12;
+    const innerW = wingLen - padX * 2;
+    const innerH = wingH - padY * 2;
+    const cellW = innerW / cols;   // ~0.658 m
+    const cellH = innerH / rows;   // ~1.770 m (tall slender ~1:2.7 rectangular panes!)
+    const vRibW = 0.075;
+    const hRibH = 0.135;           // Prominent horizontal bronze bar (carrying RICOH & Riken Optical marks)
 
-    // Vertical bronze frame ribs with subtle organic width variation
+    // Continuous vertical bronze mullions separating the 8 columns
     for (let c = 0; c <= cols; c++) {
-      const rx = dir * (0.18 + c * cellW);
-      const ribW = (c % 2 === 0) ? 0.11 : 0.075;
+      const rx = dir * (padX + c * cellW);
+      const ribW = (c === 0 || c === cols) ? 0.12 : vRibW;
       const vRib = new THREE.Mesh(
-        new THREE.BoxGeometry(ribW, wingH - 0.16, 0.14),
+        new THREE.BoxGeometry(ribW, wingH, 0.12),
         materials.koiKorinBronze
       );
-      vRib.position.set(rx, wingH / 2, 0.07);
+      vRib.position.set(rx, wingH / 2, 0.06);
       wg.add(vRib);
     }
 
-    // Staggered organic horizontal bronze bars & instanced 3D glossy black convex mirrors (黒の凸面鏡)
-    const mirrorInst = new THREE.InstancedMesh(mirrorDomeGeo, materials.convexBlackMirror, cols * rows);
-    const mDummy = new THREE.Object3D();
-    let mIdx = 0;
+    // Top & bottom continuous bronze perimeter rails
+    for (const ry of [padY * 0.5, wingH - padY * 0.5]) {
+      const rail = new THREE.Mesh(
+        new THREE.BoxGeometry(wingLen, padY, 0.12),
+        materials.koiKorinBronze
+      );
+      rail.position.set(dir * (wingLen * 0.5), ry, 0.06);
+      wg.add(rail);
+    }
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        // Organic staggered vertical offset per column for authentic Masayuki Nagare irregular frame rhythm
-        const stagger = ((c % 3) - 1) * 0.14;
-        const cx = dir * (0.18 + (c + 0.5) * cellW);
-        const cy = Math.min(wingH - 0.55, Math.max(0.55, 0.24 + (r + 0.5) * cellH + stagger));
+    // Compute exact staggered rectangular cells (even cols: 8 full panes; odd cols: half + 7 full + half = 9 panes)
+    const panes = [];
+    for (let c = 0; c < cols; c++) {
+      const cx = dir * (padX + (c + 0.5) * cellW);
+      const isOdd = (c % 2 === 1);
+      const yBreaks = [padY];
+      if (isOdd) {
+        for (let r = 0; r < rows; r++) {
+          yBreaks.push(padY + (r + 0.5) * cellH);
+        }
+      } else {
+        for (let r = 1; r < rows; r++) {
+          yBreaks.push(padY + r * cellH);
+        }
+      }
+      yBreaks.push(wingH - padY);
 
-        // Horizontal bronze divider rib for this cell
-        const hRib = new THREE.Mesh(
-          new THREE.BoxGeometry(cellW + 0.04, 0.085, 0.13),
+      // Place staggered horizontal bronze divider bars between stacked panes in this column
+      for (let i = 1; i < yBreaks.length - 1; i++) {
+        const hBar = new THREE.Mesh(
+          new THREE.BoxGeometry(cellW - vRibW * 0.5, hRibH, 0.115),
           materials.koiKorinBronze
         );
-        hRib.position.set(cx, cy - cellH * 0.48, 0.068);
-        wg.add(hRib);
-
-        // 3D glossy black convex mirror pillow inset inside the bronze frame
-        mDummy.position.set(cx, cy, 0.04);
-        mDummy.rotation.set(0, 0, 0);
-        mDummy.scale.set((cellW * 0.44) / 0.32, (cellH * 0.43) / 0.32, 0.30);
-        mDummy.updateMatrix();
-        mirrorInst.setMatrixAt(mIdx++, mDummy.matrix);
+        hBar.position.set(cx, yBreaks[i], 0.058);
+        wg.add(hBar);
       }
+
+      // Record rectangular convex mirror pane bounds inside each bronze-framed cell
+      for (let i = 0; i < yBreaks.length - 1; i++) {
+        const y0 = yBreaks[i] + (i === 0 ? 0.01 : hRibH * 0.5);
+        const y1 = yBreaks[i + 1] - (i === yBreaks.length - 2 ? 0.01 : hRibH * 0.5);
+        const ph = y1 - y0;
+        if (ph > 0.12) {
+          panes.push({
+            cx,
+            cy: (y0 + y1) * 0.5,
+            pw: cellW - vRibW - 0.01,
+            ph,
+          });
+        }
+      }
+    }
+
+    // Instanced 3D Rectangular Convex Black Mirrors tightly inset into the staggered bronze lattice
+    const mirrorInst = new THREE.InstancedMesh(rectMirrorGeo, materials.convexBlackMirror, panes.length);
+    const mDummy = new THREE.Object3D();
+    for (let i = 0; i < panes.length; i++) {
+      const p = panes[i];
+      mDummy.position.set(p.cx, p.cy, 0.045);
+      mDummy.rotation.set(0, 0, 0);
+      mDummy.scale.set(p.pw, p.ph, 1.0);
+      mDummy.updateMatrix();
+      mirrorInst.setMatrixAt(i, mDummy.matrix);
     }
     mirrorInst.instanceMatrix.needsUpdate = true;
     wg.add(mirrorInst);

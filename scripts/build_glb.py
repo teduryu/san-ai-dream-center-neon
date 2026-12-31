@@ -446,12 +446,26 @@ def build_san_ai_glb(out_path):
         wx = d * ax0 + lx * math.cos(ry) + lz * math.sin(ry)
         wz = az0 - lx * math.sin(ry) + lz * math.cos(ry)
         b.add_box(m_rear_stone, (wx, 7.2, wz), (5.5, 14.4, 0.78), rot_y=ry)
-        # Front bronze-and-black-mirror facade plate
+        # Front black-mirror backing + staggered bronze rectangular lattice ribs (8 cols x 8 staggered rows)
         mlx, mlz = d * 2.75, 0.04
         mx = d * ax0 + mlx * math.cos(ry) + mlz * math.sin(ry)
         mz = az0 - mlx * math.sin(ry) + mlz * math.cos(ry)
-        b.add_box(m_black_mirror, (mx, 7.2, mz), (5.3, 14.1, 0.08), rot_y=ry)
+        b.add_box(m_black_mirror, (mx, 7.2, mz), (5.3, 14.1, 0.06), rot_y=ry)
         b.add_box(m_bronze, (wx, 14.48, wz), (5.64, 0.20, 0.94), rot_y=ry)
+        cw = 5.26 / 8.0
+        ch = 14.16 / 8.0
+        for ci in range(9):
+            rlx, rlz = d * (0.12 + ci * cw), 0.075
+            rx = d * ax0 + rlx * math.cos(ry) + rlz * math.sin(ry)
+            rz = az0 - rlx * math.sin(ry) + rlz * math.cos(ry)
+            b.add_box(m_bronze, (rx, 7.2, rz), (0.075, 14.4, 0.11), rot_y=ry)
+        for ci in range(8):
+            hlx, hlz = d * (0.12 + (ci + 0.5) * cw), 0.075
+            hx = d * ax0 + hlx * math.cos(ry) + hlz * math.sin(ry)
+            hz = az0 - hlx * math.sin(ry) + hlz * math.cos(ry)
+            offs = [(r + 0.5) * ch for r in range(8)] if (ci % 2 == 1) else [r * ch for r in range(1, 8)]
+            for hy in offs:
+                b.add_box(m_bronze, (hx, 0.12 + hy, hz), (cw - 0.04, 0.135, 0.105), rot_y=ry)
         # Outer vertical flagpole
         flx, flz = d * 5.18, -0.39
         fx = d * ax0 + flx * math.cos(ry) + flz * math.sin(ry)
