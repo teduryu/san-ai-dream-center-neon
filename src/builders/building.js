@@ -274,7 +274,7 @@ export function buildMainBuilding(materials) {
       map: materials.luminousCeilingTex,
       emissive: new THREE.Color(0xffe0a4),
       emissiveMap: materials.luminousCeilingTex,
-      emissiveIntensity: 1.72,
+      emissiveIntensity: 0.76,
       roughness: 0.32,
       side: THREE.DoubleSide,
     });
@@ -318,7 +318,7 @@ export function buildMainBuilding(materials) {
       const showcaseGlowMat = new THREE.MeshStandardMaterial({
         color: 0xfff8ea,
         emissive: new THREE.Color(0xffe4b0),
-        emissiveIntensity: 0.95,
+        emissiveIntensity: 0.48,
         roughness: 0.2,
       });
       const vitrineRing = new THREE.Mesh(
@@ -705,7 +705,7 @@ export function buildMainBuilding(materials) {
   const clockRimMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: new THREE.Color(0xfff1cc),
-    emissiveIntensity: 1.35,
+    emissiveIntensity: 0.72,
   });
   const innerRim = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.026, 8, 42), clockRimMat);
   skyClockGroup.add(innerRim);
@@ -809,12 +809,12 @@ export function buildMainBuilding(materials) {
   root.add(rearWing);
 
   // Warm interior point lights
-  const warmLightLow = new THREE.PointLight(0xffd28c, 1.5, 25, 1.6);
+  const warmLightLow = new THREE.PointLight(0xffd28c, 0.62, 25, 1.6);
   warmLightLow.position.set(0, 5.5, 5.4);
   root.add(warmLightLow);
   interiorLights.push(warmLightLow);
 
-  const warmLightHigh = new THREE.PointLight(0xffd699, 1.2, 28, 1.6);
+  const warmLightHigh = new THREE.PointLight(0xffd699, 0.48, 28, 1.6);
   warmLightHigh.position.set(0, 21.0, 5.4);
   root.add(warmLightHigh);
   interiorLights.push(warmLightHigh);
@@ -822,18 +822,18 @@ export function buildMainBuilding(materials) {
   function setFloorBrightness(floorIndex, factor) {
     const m = floorCeilings[floorIndex];
     if (!m) return;
-    m.emissiveIntensity = 1.78 * factor;
+    m.emissiveIntensity = 0.76 * factor;
   }
 
   function setAllFloorsBrightness(factor) {
     for (let i = 0; i < floorCeilings.length; i++) {
-      floorCeilings[i].emissiveIntensity = 1.78 * factor;
+      floorCeilings[i].emissiveIntensity = 0.76 * factor;
     }
     interiorLights.forEach((l, idx) => {
-      l.intensity = (idx === 0 ? 1.5 : 1.2) * factor;
+      l.intensity = (idx === 0 ? 0.62 : 0.48) * factor;
     });
-    clockRimMat.emissiveIntensity = 1.25 * factor;
-    ricohClockMat.emissiveIntensity = 0.45 * factor;
+    clockRimMat.emissiveIntensity = 0.72 * factor;
+    ricohClockMat.emissiveIntensity = 0.18 * factor;
   }
 
   function updateClock(timeSec) {
