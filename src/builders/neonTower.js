@@ -192,35 +192,45 @@ export function buildNeonTower(materials) {
     root.add(dGroup);
   }
 
-  // 6. Roof Crown Radial Truss Deck (24 radial steel roof beams + central hub ring, matching image_6b26b8.png!)
-  const recessedDeck = new THREE.Mesh(
-    new THREE.CylinderGeometry(DIM.TOWER_INNER_RADIUS, DIM.TOWER_INNER_RADIUS, 0.22, 64),
+  // 6. Roof Crown Parapet & Concentric 24-Spoke Spiderweb Roof Truss (exact match to 4.pdf aerial!)
+  // Recessed dark interior deck below the open truss so aerial views show authentic structural depth
+  const roofSubDeck = new THREE.Mesh(
+    new THREE.CylinderGeometry(DIM.TOWER_LATTICE_RADIUS - 0.38, DIM.TOWER_LATTICE_RADIUS - 0.38, 0.22, 64),
     materials.darkMetal
   );
-  recessedDeck.position.y = DIM.TOWER_CROWN_TOP - 0.35;
-  root.add(recessedDeck);
+  roofSubDeck.position.y = DIM.TOWER_CROWN_TOP - 0.78;
+  root.add(roofSubDeck);
 
-  // Outer crown ring & inner central hub ring
-  const crownRing = new THREE.Mesh(
-    new THREE.TorusGeometry(DIM.TOWER_LATTICE_RADIUS - 0.08, 0.14, 8, 72),
-    materials.latticeAluminum
+  // 4 Concentric circular steel rings: outer crown (7.38), outer purlin (5.85), mid purlin (4.15), core hub (2.20)
+  for (const [rRing, tubeR, yOff] of [
+    [DIM.TOWER_LATTICE_RADIUS - 0.07, 0.14, -0.08],
+    [5.85, 0.095, -0.10],
+    [4.15, 0.105, -0.10],
+    [2.20, 0.16, -0.06],
+  ]) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(rRing, tubeR, 8, 64),
+      materials.latticeAluminum
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = DIM.TOWER_CROWN_TOP + yOff;
+    root.add(ring);
+  }
+
+  // Perimeter maintenance catwalk ring just inside the crown guardrail (r = 6.72 m)
+  const catwalk = new THREE.Mesh(
+    new THREE.RingGeometry(6.35, 7.05, 48),
+    materials.spandrelMat
   );
-  crownRing.rotation.x = Math.PI / 2;
-  crownRing.position.y = DIM.TOWER_CROWN_TOP - 0.08;
-  root.add(crownRing);
+  catwalk.rotation.x = -Math.PI / 2;
+  catwalk.position.y = DIM.TOWER_CROWN_TOP - 0.18;
+  root.add(catwalk);
 
-  const hubRing = new THREE.Mesh(
-    new THREE.TorusGeometry(2.15, 0.16, 8, 36),
-    materials.latticeAluminum
-  );
-  hubRing.rotation.x = Math.PI / 2;
-  hubRing.position.y = DIM.TOWER_CROWN_TOP - 0.06;
-  root.add(hubRing);
-
-  // 24 Radial roof truss beams spanning from central hub ring (r=2.15) to outer crown (r=7.38)
-  const spokeLen = (DIM.TOWER_LATTICE_RADIUS - 0.08) - 2.15;
-  const spokeMid = (DIM.TOWER_LATTICE_RADIUS - 0.08 + 2.15) * 0.5;
-  const spokeGeo = new THREE.BoxGeometry(0.16, 0.28, spokeLen);
+  // 24 Full radial steel truss beams (r = 2.20 .. 7.38 m) + 24 diagonal web braces between mid & outer purlins
+  const spokeLen = (DIM.TOWER_LATTICE_RADIUS - 0.07) - 2.20;
+  const spokeMid = (DIM.TOWER_LATTICE_RADIUS - 0.07 + 2.20) * 0.5;
+  const spokeGeo = new THREE.BoxGeometry(0.15, 0.28, spokeLen);
+  const roofDiagGeo = new THREE.BoxGeometry(0.08, 0.14, 2.05);
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
     const spoke = new THREE.Mesh(spokeGeo, materials.latticeAluminum);
@@ -228,11 +238,21 @@ export function buildNeonTower(materials) {
     spoke.rotation.y = a;
     spoke.castShadow = true;
     root.add(spoke);
+
+    // Alternating diagonal K-brace between r=4.15 and r=5.85 rings (spiderweb pattern in 4.pdf!)
+    const aMid = a + Math.PI / 24;
+    const diag = new THREE.Mesh(roofDiagGeo, materials.latticeAluminum);
+    diag.position.set(Math.sin(aMid) * 5.0, DIM.TOWER_CROWN_TOP - 0.11, Math.cos(aMid) * 5.0);
+    diag.rotation.y = aMid + ((i % 2 === 0) ? 0.58 : -0.58);
+    root.add(diag);
   }
 
-  // Central X-shaped diagonal cross-brace inside hub ring (matching architectural plan & schematic!)
-  for (const ang of [Math.PI / 4, -Math.PI / 4]) {
-    const hubCross = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 0.22), materials.latticeAluminum);
+  // Central core mechanical hatch + X & + steel cross-girders inside r = 2.20 m hub ring
+  const coreHatch = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.92, 0.42, 20), materials.spandrelMat);
+  coreHatch.position.y = DIM.TOWER_CROWN_TOP - 0.18;
+  root.add(coreHatch);
+  for (const ang of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 4]) {
+    const hubCross = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.20, 0.18), materials.latticeAluminum);
     hubCross.position.y = DIM.TOWER_CROWN_TOP - 0.08;
     hubCross.rotation.y = ang;
     root.add(hubCross);

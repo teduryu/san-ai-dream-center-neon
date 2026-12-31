@@ -81,33 +81,45 @@ function createCurvedInnerStair(floorHeight, startAngle, materials) {
   return stair;
 }
 
+/**
+ * Masayuki Nagare's crouching dark-granite cat sculptures ("ごろべえ" & "のんき"),
+ * matched to the close-up photographs in the 60th-anniversary book (7.pdf).
+ */
 function createKoiKorinSculpture(materials) {
   const THREE = window.THREE;
   const cat = new THREE.Group();
 
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.30, 14, 12), materials.graniteSculpture);
-  body.scale.set(0.92, 1.25, 1.05);
-  body.position.y = 0.32;
+  // Compact crouching loaf-shaped dark-granite torso (~0.82 m long x 0.42 m tall)
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), materials.graniteSculpture);
+  body.scale.set(0.88, 0.80, 1.55);
+  body.position.set(0, 0.20, -0.04);
   cat.add(body);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), materials.graniteSculpture);
-  head.scale.set(1.0, 0.95, 1.02);
-  head.position.set(0, 0.72, 0.05);
+  // Broad sculpted rounded cat head facing forward (+Z)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.20, 14, 12), materials.graniteSculpture);
+  head.scale.set(1.06, 0.96, 0.92);
+  head.position.set(0, 0.30, 0.30);
   cat.add(head);
 
-  const earGeo = new THREE.ConeGeometry(0.075, 0.16, 6);
+  // Short sturdy chiseled triangular ears
+  const earGeo = new THREE.ConeGeometry(0.065, 0.13, 5);
   const earL = new THREE.Mesh(earGeo, materials.graniteSculpture);
-  earL.position.set(-0.12, 0.91, 0.04);
-  earL.rotation.z = 0.22;
+  earL.position.set(-0.11, 0.47, 0.30);
+  earL.rotation.z = 0.24;
   const earR = new THREE.Mesh(earGeo, materials.graniteSculpture);
-  earR.position.set(0.12, 0.91, 0.04);
-  earR.rotation.z = -0.22;
+  earR.position.set(0.11, 0.47, 0.30);
+  earR.rotation.z = -0.24;
   cat.add(earL, earR);
 
-  const tail = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.055, 8, 16, Math.PI * 1.1), materials.graniteSculpture);
-  tail.rotation.x = Math.PI / 2;
-  tail.position.set(0, 0.09, -0.02);
-  cat.add(tail);
+  // Subtle tucked paws & rear haunch
+  const pawGeo = new THREE.SphereGeometry(0.09, 10, 8);
+  const pawL = new THREE.Mesh(pawGeo, materials.graniteSculpture);
+  pawL.scale.set(0.9, 0.55, 1.2);
+  pawL.position.set(-0.11, 0.06, 0.38);
+  const pawR = new THREE.Mesh(pawGeo, materials.graniteSculpture);
+  pawR.scale.set(0.9, 0.55, 1.2);
+  pawR.position.set(0.11, 0.06, 0.38);
+  cat.add(pawL, pawR);
 
   return cat;
 }
@@ -296,11 +308,35 @@ export function buildMainBuilding(materials) {
     floorGroup.position.y = yBot + DIM.SLAB_THICKNESS;
 
     if (f === 0) {
-      const counterGeo = new THREE.TorusGeometry(3.85, 0.36, 10, 32);
-      counterGeo.rotateX(Math.PI / 2);
-      const counter = new THREE.Mesh(counterGeo, fixtureMat);
-      counter.position.y = 0.45;
-      floorGroup.add(counter);
+      // Iconic custom 1F "Donut-Shaped Showcase" around center core + small circular display drums (8.pdf p.6)
+      const counterBaseGeo = new THREE.TorusGeometry(3.65, 0.42, 10, 36);
+      counterBaseGeo.rotateX(Math.PI / 2);
+      const counterBase = new THREE.Mesh(counterBaseGeo, fixtureMat);
+      counterBase.position.y = 0.42;
+      floorGroup.add(counterBase);
+
+      const showcaseGlowMat = new THREE.MeshStandardMaterial({
+        color: 0xfff8ea,
+        emissive: new THREE.Color(0xffe4b0),
+        emissiveIntensity: 0.95,
+        roughness: 0.2,
+      });
+      const vitrineRing = new THREE.Mesh(
+        new THREE.TorusGeometry(3.65, 0.22, 8, 36),
+        showcaseGlowMat
+      );
+      vitrineRing.rotation.x = Math.PI / 2;
+      vitrineRing.position.y = 0.92;
+      floorGroup.add(vitrineRing);
+
+      // 4 smaller circular cosmetics/accessories showcases ringing the outer floor
+      for (const ang of [-1.25, -0.55, 0.15, 2.2]) {
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.92, 16), fixtureMat);
+        drum.position.set(Math.sin(ang) * 5.25, 0.46, Math.cos(ang) * 5.25);
+        const drumTop = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.60, 0.24, 16), showcaseGlowMat);
+        drumTop.position.set(Math.sin(ang) * 5.25, 1.02, Math.cos(ang) * 5.25);
+        floorGroup.add(drum, drumTop);
+      }
 
       const turntable = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.25, 0.16, 24), materials.spandrelMat);
       turntable.position.set(3.2, 0.08, 3.6);
@@ -496,23 +532,25 @@ export function buildMainBuilding(materials) {
   entranceGroup.add(entHeader, entJambL, entJambR, doorHandleL, doorHandleR);
   root.add(entranceGroup);
 
-  // 4. "4"-Shaped Site Base Plinth (敷地図準拠) & Symmetrical Rocket-Fin 1F-3F Wing Walls (翼壁・±35.5°)
-  // Grounded in the "4"-shaped site plan (image_6ac47a.jpg), dead-on night view (image_6ac159.png),
-  // 1963 opening night (image_6abdf9.jpg), and 1964 Wako aerial (image_6abd5a.jpg).
-  const wingH = DIM.FLOOR_Y[3]; // 11.1 m (top of 3F)
+  // 4. "4"-Shaped Site Base & 4-Story Folding-Screen Wing Walls ("コイコリン" 壁面・高さ 14.4 m / 4F)
+  // Grounded directly in the 60th-anniversary book (7.pdf p.5 & 4.pdf aerial):
+  // - Reaches top of 4F (y = 14.4 m), half-opened backward like a folding screen (±30 deg).
+  // - Sculpted bronze irregular frames (ブロンズの変形枠) inlaid with 3D glossy black convex mirrors (黒の凸面鏡).
+  // - Triangular cantilevered canopy fin at 3F-4F boundary (y = 11.1 m = 4F "second ground" slab).
+  const wingH = DIM.WING_HEIGHT; // 14.4 m (top of 4F!)
   const wingLen = DIM.WING_LENGTH;
   const wingThk = DIM.WING_THICKNESS;
-  const wingAng = DIM.WING_ANGLE; // 0.62 rad (35.5 deg swept back along Chuo-dori & Harumi-dori)
+  const wingAng = DIM.WING_ANGLE; // 0.52 rad (30 deg swept back, matching aerial 4.pdf)
 
-  // Architectural "4"-shaped site plinth (y = 0 .. 0.14 m) tying cylinder, rocket wings & staircase tower
+  // Architectural "4"-shaped site plinth (y = 0 .. 0.14 m)
   const siteShape = new THREE.Shape();
-  siteShape.moveTo(-4.6, 7.6);    // Front-left corner (chamfered Ginza 4-chome intersection face)
-  siteShape.lineTo(4.6, 7.6);     // Front-right corner
-  siteShape.lineTo(12.0, -2.6);   // Outer tip of right wing (Harumi-dori side)
-  siteShape.lineTo(11.9, -10.8);  // Rear-right tail of "4" (staircase tower footprint)
+  siteShape.moveTo(-4.6, 7.6);
+  siteShape.lineTo(4.6, 7.6);
+  siteShape.lineTo(12.2, -1.9);
+  siteShape.lineTo(11.9, -10.8);
   siteShape.lineTo(5.8, -10.8);
   siteShape.lineTo(2.4, -8.2);
-  siteShape.lineTo(-11.8, -2.4);  // Outer tip of left wing (Chuo-dori side)
+  siteShape.lineTo(-12.0, -1.8);
   siteShape.closePath();
   const siteGeo = new THREE.ExtrudeGeometry(siteShape, { depth: 0.14, bevelEnabled: false });
   siteGeo.rotateX(Math.PI / 2);
@@ -521,87 +559,123 @@ export function buildMainBuilding(materials) {
   sitePlinth.receiveShadow = true;
   root.add(sitePlinth);
 
-  // Anchor points on cylinder outer perimeter (theta = ±82 deg from +Z => exact r = 7.10 m tangency)
+  // Anchor points on cylinder outer perimeter (theta = ±82 deg => exact r = 7.10 m tangency, zero intrusion!)
   const anchorTheta = (82 * Math.PI) / 180;
-  const anchorX = Math.sin(anchorTheta) * DIM.CYL_RADIUS; // +7.03 m
-  const anchorZ = Math.cos(anchorTheta) * DIM.CYL_RADIUS; // +0.99 m
+  const anchorX = Math.sin(anchorTheta) * DIM.CYL_RADIUS;
+  const anchorZ = Math.cos(anchorTheta) * DIM.CYL_RADIUS;
 
-  // Helper to build one swept-back 3F Rocket-Fin Wing Wall (dir = +1 for Right/Harumi-dori, -1 for Left/Chuo-dori)
-  function buildRocketWing(dir) {
+  // Shared 3D black convex mirror dome geometry (flattened ellipsoid pillow protruding from each bronze frame cell)
+  const mirrorDomeGeo = new THREE.SphereGeometry(0.32, 14, 10);
+
+  function buildFoldingScreenWing(dir) {
     const wg = new THREE.Group();
     wg.position.set(dir * anchorX, 0, anchorZ);
-    wg.rotation.y = dir * wingAng; // Sweeps outward & backward at 35.5 deg (zero cylinder intrusion!)
+    wg.rotation.y = dir * wingAng;
 
-    // Main 3-story architectural stone wing wall (local x: 0 .. dir * wingLen)
+    // Main 4-story structural backing wall (height = 14.4 m, dark architectural stone rear + bronze front)
     const wall = new THREE.Mesh(new THREE.BoxGeometry(wingLen, wingH, wingThk), materials.rearStone);
     wall.position.set(dir * (wingLen * 0.5), wingH / 2, -wingThk * 0.5);
     wall.castShadow = true;
     wall.receiveShadow = true;
     wg.add(wall);
 
-    // Top stainless coping along the 3F parapet
+    // Top bronze/stainless parapet coping at 4F roof line (y = 14.46 m)
     const coping = new THREE.Mesh(
-      new THREE.BoxGeometry(wingLen + 0.14, 0.18, wingThk + 0.14),
-      materials.stainless
+      new THREE.BoxGeometry(wingLen + 0.14, 0.20, wingThk + 0.16),
+      materials.koiKorinBronze
     );
     coping.position.set(dir * (wingLen * 0.5), wingH + 0.06, -wingThk * 0.5);
     wg.add(coping);
 
-    // Illuminated 2F-3F vertical glass/display bay accents along the wing facade (matching image_6ac159.png!)
-    const wingGlowMat = new THREE.MeshStandardMaterial({
-      color: 0xf7f2e4,
-      emissive: new THREE.Color(0xffe0a8),
-      emissiveIntensity: 0.72,
-      roughness: 0.35,
-    });
-    for (let bay = 0; bay < 3; bay++) {
-      const bx = dir * (1.25 + bay * 1.45);
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.35, 0.06), wingGlowMat);
-      panel.position.set(bx, DIM.FLOOR_Y[2] + 1.55, 0.03);
-      wg.add(panel);
+    // Full 4-story sculpted bronze backing plate on front face (+Z)
+    const bronzePlate = new THREE.Mesh(
+      new THREE.BoxGeometry(wingLen - 0.08, wingH - 0.12, 0.06),
+      materials.koiKorinBronze
+    );
+    bronzePlate.position.set(dir * (wingLen * 0.5), wingH / 2, 0.02);
+    wg.add(bronzePlate);
+
+    // Sculpted bronze irregular vertical ribs & staggered cross-bars (ブロンズの変形枠, 7.pdf close-up!)
+    const cols = 7;
+    const rows = 11;
+    const cellW = (wingLen - 0.36) / cols;
+    const cellH = (wingH - 0.44) / rows;
+
+    // Vertical bronze frame ribs with subtle organic width variation
+    for (let c = 0; c <= cols; c++) {
+      const rx = dir * (0.18 + c * cellW);
+      const ribW = (c % 2 === 0) ? 0.11 : 0.075;
+      const vRib = new THREE.Mesh(
+        new THREE.BoxGeometry(ribW, wingH - 0.16, 0.14),
+        materials.koiKorinBronze
+      );
+      vRib.position.set(rx, wingH / 2, 0.07);
+      wg.add(vRib);
     }
 
-    // Bold triangular cantilevered canopy fin at 2F-3F junction (y = 7.7 m, tapering to outer tip!)
-    const canopy = createTriangularCanopy(dir * (wingLen * 0.92), 2.55, 0.42, materials.rearStone);
-    canopy.position.set(0, DIM.FLOOR_Y[2] + 0.36, 0.0);
+    // Staggered organic horizontal bronze bars & instanced 3D glossy black convex mirrors (黒の凸面鏡)
+    const mirrorInst = new THREE.InstancedMesh(mirrorDomeGeo, materials.convexBlackMirror, cols * rows);
+    const mDummy = new THREE.Object3D();
+    let mIdx = 0;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        // Organic staggered vertical offset per column for authentic Masayuki Nagare irregular frame rhythm
+        const stagger = ((c % 3) - 1) * 0.14;
+        const cx = dir * (0.18 + (c + 0.5) * cellW);
+        const cy = Math.min(wingH - 0.55, Math.max(0.55, 0.24 + (r + 0.5) * cellH + stagger));
+
+        // Horizontal bronze divider rib for this cell
+        const hRib = new THREE.Mesh(
+          new THREE.BoxGeometry(cellW + 0.04, 0.085, 0.13),
+          materials.koiKorinBronze
+        );
+        hRib.position.set(cx, cy - cellH * 0.48, 0.068);
+        wg.add(hRib);
+
+        // 3D glossy black convex mirror pillow inset inside the bronze frame
+        mDummy.position.set(cx, cy, 0.04);
+        mDummy.rotation.set(0, 0, 0);
+        mDummy.scale.set((cellW * 0.44) / 0.32, (cellH * 0.43) / 0.32, 0.30);
+        mDummy.updateMatrix();
+        mirrorInst.setMatrixAt(mIdx++, mDummy.matrix);
+      }
+    }
+    mirrorInst.instanceMatrix.needsUpdate = true;
+    wg.add(mirrorInst);
+
+    // Bold triangular cantilevered canopy fin at 3F-4F boundary (y = 11.1 m = 4F "second ground" slab!)
+    // Matches 7.pdf opening night (3 stories below canopy, 1 story of bronze-mirror wing above to 4F!)
+    const canopy = createTriangularCanopy(dir * (wingLen * 0.90), 2.55, 0.40, materials.rearStone);
+    canopy.position.set(0, DIM.FLOOR_Y[3] + 0.20, 0.02);
     canopy.castShadow = true;
     wg.add(canopy);
 
-    // Vertical stainless flagpole at outer top tip of the wing wall (clearly visible in image_6ac159.png!)
-    const poleH = 4.2;
+    // Outer vertical stainless flagpole rising from outer top tip of the 4F wing wall (image_6ac159.png)
+    const poleH = 3.8;
     const flagpole = new THREE.Mesh(
       new THREE.CylinderGeometry(0.028, 0.048, poleH, 8),
       materials.stainless
     );
-    flagpole.position.set(dir * (wingLen - 0.35), wingH + poleH / 2, -wingThk * 0.5);
+    flagpole.position.set(dir * (wingLen - 0.32), wingH + poleH / 2, -wingThk * 0.5);
     wg.add(flagpole);
 
-    // Masayuki Nagare chiseled stone relief wall along the 1F-2F lower front face
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 5; col++) {
-        const protrude = ((row + col) % 2 === 0) ? 0.13 : 0.05;
-        const block = new THREE.Mesh(
-          new THREE.BoxGeometry(0.76, 0.74, protrude),
-          materials.nagareReliefStone
-        );
-        block.position.set(dir * (0.85 + col * 0.82), 0.65 + row * 0.80, protrude * 0.5);
-        wg.add(block);
-      }
-    }
-
-    // Koi-korin stone cat sculpture ("ごろべえ" right, "のんき" left) on granite plinth at street level
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.78), materials.podiumStone);
-    plinth.position.set(dir * 2.15, 0.46, 0.78);
+    // Low light-gray granite pedestal + crouching dark-granite Koi-korin cat ("ごろべえ" right / "のんき" left)
+    // Matched to close-up photos in 7.pdf!
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.38, 1.15), materials.rearStone);
+    plinth.position.set(dir * 2.15, 0.19, 0.85);
+    const nameplate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.03), materials.koiKorinBronze);
+    nameplate.position.set(dir * 2.15, 0.24, 1.43);
     const cat = createKoiKorinSculpture(materials);
-    cat.position.set(dir * 2.15, 0.92, 0.78);
-    cat.rotation.y = -dir * 0.25;
-    wg.add(plinth, cat);
+    cat.position.set(dir * 2.15, 0.38, 0.85);
+    cat.rotation.y = -dir * 0.22;
+    wg.add(plinth, nameplate, cat);
 
     return wg;
   }
 
-  const rightWing = buildRocketWing(1);
-  const leftWing = buildRocketWing(-1);
+  const rightWing = buildFoldingScreenWing(1);
+  const leftWing = buildFoldingScreenWing(-1);
   root.add(rightWing, leftWing);
 
   // Ground-level stainless perimeter bollards flanking the front entrance plaza
@@ -615,10 +689,11 @@ export function buildMainBuilding(materials) {
   }
 
   // 5. 3F-4F Sky Clock (リコー時計 スカイクロック)
-  // Mounted upright ON TOP of the angled Right Wing Wall (automatically rotated +35.5 deg toward Harumi-dori & Wako!)
-  // Matches both 1963 opening night (image_6abdf9.jpg) and 1964 Wako aerial (image_6abd5a.jpg).
+  // Perched upright ON TOP of the 3F-4F triangular canopy (y = 11.1 m, clock center y = 12.18 m),
+  // backed by the 4th-floor tier (11.1..14.4 m) of the right bronze-mirror wing wall,
+  // angled at +30 deg toward Harumi-dori & Wako (matching 7.pdf top-right & 4.pdf aerial!).
   const skyClockGroup = new THREE.Group();
-  skyClockGroup.position.set(2.05, wingH + 1.06, -wingThk * 0.5);
+  skyClockGroup.position.set(1.85, DIM.FLOOR_Y[3] + 1.08, 0.62);
 
   const clockPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.24, 10), materials.stainless);
   clockPedestal.position.y = -0.98;
@@ -662,9 +737,7 @@ export function buildMainBuilding(materials) {
   skyClockGroup.add(hub);
   rightWing.add(skyClockGroup);
 
-  // 6. Rear-Right Staircase Tower / Ricoh Watch Clock Slab ("発射台のような階段室", +X / -Z, +15 deg)
-  // Forms the narrow rear-right stem of the "4"-shaped site, flush behind the right wing wall
-  // (closest corner r = 7.33 m > 7.10 m => zero glass intrusion!).
+  // 6. Rear-Right Service / Staircase Tower ("後ろのサービスタワー", +X / -Z, +16 deg)
   const rearWing = new THREE.Group();
   rearWing.position.set(DIM.REAR_WING_OFFSET_X, 0, DIM.REAR_WING_OFFSET_Z);
   rearWing.rotation.y = DIM.REAR_WING_ROT_Y;
@@ -678,7 +751,7 @@ export function buildMainBuilding(materials) {
   rearBody.receiveShadow = true;
   rearWing.add(rearBody);
 
-  // Recessed rooftop parapet trough (matching image_6b26b8.png!)
+  // Recessed rooftop parapet trough + small stair/mechanical penthouse bulkhead (visible in 4.pdf aerial!)
   const pH = 0.85;
   const pT = 0.42;
   const pY = DIM.REAR_WING_HEIGHT + pH / 2;
@@ -695,7 +768,9 @@ export function buildMainBuilding(materials) {
     materials.darkMetal
   );
   pFloor.position.y = DIM.REAR_WING_HEIGHT + 0.06;
-  rearWing.add(pFront, pBack, pLeft, pRight, pFloor);
+  const roofBulkhead = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.35, 3.2), materials.rearStone);
+  roofBulkhead.position.set(0, DIM.REAR_WING_HEIGHT + 0.68, -1.2);
+  rearWing.add(pFront, pBack, pLeft, pRight, pFloor, roofBulkhead);
 
   // Direct-mounted "RICOH WATCH" letters & 3D metallic hands high on the +Z ashlar stone facade
   const ricohClockTex = createRicohClockTexture();
