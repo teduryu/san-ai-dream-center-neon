@@ -89,9 +89,25 @@ export function createMaterials() {
   });
 
   const graniteSculpture = new THREE.MeshStandardMaterial({
-    color: 0x8b867d,
-    roughness: 0.38,
-    metalness: 0.15,
+    color: 0x3b3a3d,
+    roughness: 0.58,
+    metalness: 0.14,
+  });
+
+  // Masayuki Nagare "Koi-korin" wing wall materials (7.pdf: sculpted bronze irregular frames + black convex mirrors)
+  const bronzeTex = createBronzeFrameTexture();
+  const koiKorinBronze = new THREE.MeshStandardMaterial({
+    color: 0x735638,
+    map: bronzeTex,
+    roughness: 0.30,
+    metalness: 0.82,
+  });
+
+  const convexBlackMirror = new THREE.MeshStandardMaterial({
+    color: 0x06080c,
+    roughness: 0.04,
+    metalness: 0.96,
+    envMapIntensity: 2.3,
   });
 
   const latticeAluminum = new THREE.MeshStandardMaterial({
@@ -146,6 +162,8 @@ export function createMaterials() {
     podiumStone,
     nagareReliefStone,
     graniteSculpture,
+    koiKorinBronze,
+    convexBlackMirror,
     latticeAluminum,
     diamondShellMat,
     diamondBezelMat,
@@ -435,6 +453,56 @@ export function createBeltTexture(presetId) {
   const tex = new THREE.CanvasTexture(c);
   tex.encoding = THREE.sRGBEncoding;
   tex.anisotropy = 8;
+  return tex;
+}
+
+function createBronzeFrameTexture() {
+  const THREE = window.THREE;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  // Rich patinated architectural bronze base
+  ctx.fillStyle = '#5e462d';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle vertical brushed-bronze patina streaks
+  for (let i = 0; i < 160; i++) {
+    const x = (i * 37) % 512;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(185, 148, 96, 0.10)' : 'rgba(28, 20, 12, 0.14)';
+    ctx.fillRect(x, 0, 3, 512);
+  }
+
+  // Subtle etched "RICOH" lettering & Riken Optical diamond-circle motifs on bronze ribs (7.pdf)
+  ctx.fillStyle = 'rgba(225, 192, 132, 0.42)';
+  ctx.strokeStyle = 'rgba(225, 192, 132, 0.42)';
+  ctx.font = '700 22px "Helvetica Neue", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let row = 0; row < 4; row++) {
+    const y = 64 + row * 128;
+    ctx.fillText('RICOH', 128, y);
+    ctx.fillText('RICOH', 384, y + 48);
+    // Riken Optical emblem (circle + inner diamond)
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(256, y + 24, 16, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(256, y + 10);
+    ctx.lineTo(268, y + 24);
+    ctx.lineTo(256, y + 38);
+    ctx.lineTo(244, y + 24);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  tex.encoding = THREE.sRGBEncoding;
   return tex;
 }
 

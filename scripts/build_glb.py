@@ -393,6 +393,8 @@ def build_san_ai_glb(out_path):
     m_diamond = b.add_material("MitsubishiThreeDiamond", [1.0, 0.48, 0.10, 1.0], metallic=0.30, roughness=0.44,
                                emissive=[1.0, 0.45, 0.08])
     m_rear_stone = b.add_material("RearWingStone", [0.60, 0.58, 0.54, 1.0], metallic=0.05, roughness=0.84)
+    m_bronze = b.add_material("KoiKorinBronze", [0.45, 0.34, 0.22, 1.0], metallic=0.82, roughness=0.30)
+    m_black_mirror = b.add_material("ConvexBlackMirror", [0.03, 0.04, 0.06, 1.0], metallic=0.96, roughness=0.05)
     m_car_body = b.add_material("ShowroomCarBody", [0.78, 0.80, 0.78, 1.0], metallic=0.55, roughness=0.30)
 
     floor_y = [0.0, 4.2, 7.7, 11.1, 14.4, 17.7, 21.0, 24.3, 27.6, 31.0]
@@ -435,31 +437,36 @@ def build_san_ai_glb(out_path):
     b.add_box(m_stainless, (-1.55, 1.38, 7.20), (0.14, 2.75, 0.35))
     b.add_box(m_stainless, (1.55, 1.38, 7.20), (0.14, 2.75, 0.35))
 
-    # Symmetrical Rocket-Fin 3F Wing Walls (±35.5 deg along Chuo-dori & Harumi-dori) + Flagpoles + Sky Clock
-    wing_ang = 0.62
+    # Symmetrical 4-Story Folding-Screen Wing Walls (y = 0..14.4 m, ±30 deg) + Bronze/Black-Mirror Facade + Sky Clock
+    wing_ang = 0.52
     ax0, az0 = 7.10 * math.sin(math.radians(82.0)), 7.10 * math.cos(math.radians(82.0))
     for d in (1.0, -1.0):
         ry = d * wing_ang
-        # Wall center at local (d*2.8, 5.55, -0.39)
-        lx, lz = d * 2.8, -0.39
+        lx, lz = d * 2.75, -0.39
         wx = d * ax0 + lx * math.cos(ry) + lz * math.sin(ry)
         wz = az0 - lx * math.sin(ry) + lz * math.cos(ry)
-        b.add_box(m_rear_stone, (wx, 5.55, wz), (5.6, 11.1, 0.78), rot_y=ry)
+        b.add_box(m_rear_stone, (wx, 7.2, wz), (5.5, 14.4, 0.78), rot_y=ry)
+        # Front bronze-and-black-mirror facade plate
+        mlx, mlz = d * 2.75, 0.04
+        mx = d * ax0 + mlx * math.cos(ry) + mlz * math.sin(ry)
+        mz = az0 - mlx * math.sin(ry) + mlz * math.cos(ry)
+        b.add_box(m_black_mirror, (mx, 7.2, mz), (5.3, 14.1, 0.08), rot_y=ry)
+        b.add_box(m_bronze, (wx, 14.48, wz), (5.64, 0.20, 0.94), rot_y=ry)
         # Outer vertical flagpole
-        flx, flz = d * 5.25, -0.39
+        flx, flz = d * 5.18, -0.39
         fx = d * ax0 + flx * math.cos(ry) + flz * math.sin(ry)
         fz = az0 - flx * math.sin(ry) + flz * math.cos(ry)
-        b.add_cylinder(m_stainless, (fx, 13.2, fz), 0.04, 4.2, segs=8)
-    # 3F-4F Sky Clock perched upright on top of angled Right Wing Wall (+35.5 deg)
-    clx, clz = 2.05, -0.39
+        b.add_cylinder(m_stainless, (fx, 16.3, fz), 0.04, 3.8, segs=8)
+    # 3F-4F Sky Clock perched upright on 3F-4F canopy (y = 11.1 m -> center 12.18 m, +30 deg)
+    clx, clz = 1.85, 0.62
     cx = ax0 + clx * math.cos(wing_ang) + clz * math.sin(wing_ang)
     cz = az0 - clx * math.sin(wing_ang) + clz * math.cos(wing_ang)
-    b.add_cylinder(m_stainless, (cx, 12.16, cz), 0.96, 0.12, segs=24, open_ended=True)
+    b.add_cylinder(m_stainless, (cx, 12.18, cz), 0.96, 0.12, segs=24, open_ended=True)
 
-    # Rear-Right Staircase Tower / Ricoh Watch Clock Slab (+X / -Z, rotated +15 deg, zero glass intrusion!)
-    r_ry = 0.26
+    # Rear-Right Service / Staircase Tower (+X / -Z, rotated +16 deg) + rooftop bulkhead
+    r_ry = 0.28
     b.add_box(m_rear_stone, (8.45, 15.6, -6.25), (4.9, 31.2, 7.8), rot_y=r_ry)
-    # 3D Ricoh Watch clock hands on +Z face of angled staircase tower
+    b.add_box(m_rear_stone, (8.45 - 1.2 * math.sin(r_ry), 31.88, -6.25 - 1.2 * math.cos(r_ry)), (2.5, 1.35, 3.2), rot_y=r_ry)
     h_lx, h_lz = 0.10, 3.98
     hx = 8.45 + h_lx * math.cos(r_ry) + h_lz * math.sin(r_ry)
     hz = -6.25 - h_lx * math.sin(r_ry) + h_lz * math.cos(r_ry)
@@ -510,12 +517,15 @@ def build_san_ai_glb(out_path):
         a = k * (2.0 * math.pi / 3.0)
         b.add_curved_three_diamond(m_diamond, a, 7.56, 43.75, length=3.38, half_w=1.12, depth=0.34)
 
-    # 24-Spoke Radial Roof Truss Deck + Central Hub Ring (matching schematic!)
-    b.add_cylinder(m_dark, (0.0, 47.65, 0.0), 7.06, 0.22, segs=64)
+    # Concentric 4-Ring 24-Spoke Spiderweb Roof Truss Deck (matching 4.pdf aerial!)
+    b.add_cylinder(m_dark, (0.0, 47.22, 0.0), 7.06, 0.22, segs=64)
     b.add_torus(m_lattice, 47.92, 7.38, 0.14, major_segs=72, tube_segs=8)
-    b.add_torus(m_lattice, 47.94, 2.15, 0.16, major_segs=36, tube_segs=8)
-    b.add_box(m_lattice, (0.0, 47.92, 0.0), (4.2, 0.22, 0.22), rot_y=math.pi / 4.0)
-    b.add_box(m_lattice, (0.0, 47.92, 0.0), (4.2, 0.22, 0.22), rot_y=-math.pi / 4.0)
+    b.add_torus(m_lattice, 47.90, 5.85, 0.095, major_segs=56, tube_segs=6)
+    b.add_torus(m_lattice, 47.90, 4.15, 0.105, major_segs=48, tube_segs=6)
+    b.add_torus(m_lattice, 47.94, 2.20, 0.16, major_segs=36, tube_segs=8)
+    b.add_cylinder(m_spandrel, (0.0, 47.82, 0.0), 0.90, 0.42, segs=20)
+    for ang in (0.0, math.pi / 4.0, math.pi / 2.0, -math.pi / 4.0):
+        b.add_box(m_lattice, (0.0, 47.92, 0.0), (4.3, 0.20, 0.18), rot_y=ang)
     for i in range(24):
         a = (i / 24.0) * math.pi * 2.0
         b.add_box(m_lattice, (math.sin(a) * 4.76, 47.90, math.cos(a) * 4.76), (0.16, 0.28, 5.23), rot_y=a)
