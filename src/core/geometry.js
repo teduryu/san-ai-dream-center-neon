@@ -31,6 +31,8 @@ export function createCurvedThreeDiamondGroup({
   shellMat,
   bezelMat,
   faceMat,
+  armFaceMats = null,
+  armTubeMats = null,
 }) {
   const THREE = window.THREE;
   const group = new THREE.Group();
@@ -40,7 +42,10 @@ export function createCurvedThreeDiamondGroup({
   const N = 10; // Subdivision for smooth cylindrical wrapping
   const armAngles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
 
-  for (const armRot of armAngles) {
+  for (let armIdx = 0; armIdx < armAngles.length; armIdx++) {
+    const armRot = armAngles[armIdx];
+    const thisFaceMat = (armFaceMats && armFaceMats[armIdx]) ? armFaceMats[armIdx] : faceMat;
+    const thisTubeMat = (armTubeMats && armTubeMats[armIdx]) ? armTubeMats[armIdx] : null;
     const ca = Math.cos(-armRot);
     const sa = Math.sin(-armRot);
 
@@ -83,7 +88,7 @@ export function createCurvedThreeDiamondGroup({
     faceGeo.setAttribute('uv', new THREE.Float32BufferAttribute(faceUv, 2));
     faceGeo.setIndex(faceIdx);
     faceGeo.computeVertexNormals();
-    group.add(new THREE.Mesh(faceGeo, faceMat));
+    group.add(new THREE.Mesh(faceGeo, thisFaceMat));
 
     // 2. Curved Shell (Back face + 4 curved perimeter side walls)
     const shellPos = [];
@@ -146,6 +151,26 @@ export function createCurvedThreeDiamondGroup({
     const bezelCurve = new THREE.CatmullRomCurve3(bezelPts, true, 'catmullrom', 0.08);
     const bezelGeo = new THREE.TubeGeometry(bezelCurve, 64, 0.048, 8, true);
     group.add(new THREE.Mesh(bezelGeo, bezelMat));
+
+    // 4. True 3D Curved Neon Glass Tubes on Front Face (outer loop + inner concentric loop + center spine, matching E3F6BCFE...)
+    if (thisTubeMat) {
+      for (const [shrink, tubeR, segs] of [[0.07, 0.044, 52], [0.26, 0.036, 40]]) {
+        const loopPts = perimeterUV.map(([u, v]) => {
+          const [lx, ly] = rhombusXY(u, v, shrink);
+          const [wx, wy, wz] = projectToCylinder(lx, ly, depth + 0.034, baseAngle, baseRadius, centerY);
+          return new THREE.Vector3(wx, wy, wz);
+        });
+        const loopCurve = new THREE.CatmullRomCurve3(loopPts, true, 'catmullrom', 0.06);
+        group.add(new THREE.Mesh(new THREE.TubeGeometry(loopCurve, segs, tubeR, 6, true), thisTubeMat));
+      }
+      const spinePts = [0.16, 0.38, 0.62, 0.84].map((t) => {
+        const [lx, ly] = rhombusXY(t, t, 0.0);
+        const [wx, wy, wz] = projectToCylinder(lx, ly, depth + 0.036, baseAngle, baseRadius, centerY);
+        return new THREE.Vector3(wx, wy, wz);
+      });
+      const spineCurve = new THREE.CatmullRomCurve3(spinePts);
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(spineCurve, 16, 0.036, 6, false), thisTubeMat));
+    }
   }
 
   return group;

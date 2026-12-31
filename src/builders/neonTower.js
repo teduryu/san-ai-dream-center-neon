@@ -177,6 +177,16 @@ export function buildNeonTower(materials) {
   });
 
   // 5. 3x Cylindrically-Wrapped Mitsubishi Three-Diamond at 120 deg intervals
+  // Per-arm addressable backlit perforated face + 3D curved neon glass tube materials
+  const armFaceMats = [0, 1, 2].map(() => materials.diamondFaceMat.clone());
+  const armTubeMats = [0, 1, 2].map(() => new THREE.MeshStandardMaterial({
+    color: 0xffb84d,
+    emissive: new THREE.Color(0xff9818),
+    emissiveIntensity: 2.8,
+    roughness: 0.16,
+    metalness: 0.06,
+  }));
+
   for (const angle of DIM.DIAMOND_BASE_ANGLES) {
     const dGroup = createCurvedThreeDiamondGroup({
       baseAngle: angle,
@@ -188,6 +198,8 @@ export function buildNeonTower(materials) {
       shellMat: materials.diamondShellMat,
       bezelMat: materials.diamondBezelMat,
       faceMat: materials.diamondFaceMat,
+      armFaceMats,
+      armTubeMats,
     });
     root.add(dGroup);
   }
@@ -348,9 +360,19 @@ export function buildNeonTower(materials) {
     tubeInst.instanceColor.needsUpdate = true;
   }
 
-  function setDiamondState(hexColor, emissiveIntensity) {
-    materials.diamondFaceMat.emissive.setHex(hexColor);
-    materials.diamondFaceMat.emissiveIntensity = emissiveIntensity * 0.48;
+  function setDiamondState(hexColor, emissiveIntensity, armFactors = [1, 1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const f = armFactors[i] ?? 1.0;
+      const lit = emissiveIntensity * f;
+      // Backlit perforated mesh face (bright & saturated under native ACES tone mapping)
+      armFaceMats[i].emissive.setHex(hexColor);
+      armFaceMats[i].emissiveIntensity = lit * 1.15;
+      armFaceMats[i].color.setHex(lit > 0.08 ? hexColor : 0x201c1c);
+      // 3D curved glass neon tubes mounted on the front face
+      armTubeMats[i].emissive.setHex(hexColor);
+      armTubeMats[i].emissiveIntensity = lit * 1.75;
+      armTubeMats[i].color.setHex(lit > 0.08 ? hexColor : 0x2a2c32);
+    }
   }
 
   function setTowerSpill(hexColor, intensity) {

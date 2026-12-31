@@ -80,11 +80,21 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     }
     neonTower.commitCells();
     if (duskContrast) {
-      neonTower.setDiamondState(0x881408, 0.55);
-      neonTower.setTowerSpill(0xff4418, 1.3);
+      // Historically documented 1963 twilight cycle: dark silhouette (F922C0A6) -> deep crimson (5E72798F) -> golden-amber
+      const cyc = (t * 0.22) % 3.0;
+      if (cyc < 1.0) {
+        neonTower.setDiamondState(0x1a1a1c, 0.0);
+      } else if (cyc < 2.0) {
+        neonTower.setDiamondState(0xe82012, 1.9);
+      } else {
+        neonTower.setDiamondState(0xff9818, 2.1);
+      }
+      neonTower.setTowerSpill(0xff4418, 1.2);
     } else {
-      neonTower.setDiamondState(0xff7718, 2.6);
-      neonTower.setTowerSpill(0xff3314, 2.1);
+      // Night Full Red (0D43AFB1 & 7.pdf): vivid golden-amber Three-Diamond popping against deep red drum
+      const glow = 0.94 + 0.06 * Math.sin(t * 3.2);
+      neonTower.setDiamondState(0xff9e18, 2.2 * glow);
+      neonTower.setTowerSpill(0xff3314, 1.8);
     }
   }
 
@@ -102,7 +112,9 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       }
     }
     neonTower.commitCells();
-    neonTower.setDiamondState(0xff8c1a, 2.7);
+    // Red/Blue two-tone (E3F6BCFE): bright golden-yellow Three-Diamond with vivid 3D neon tubes
+    const rbGlow = 0.93 + 0.07 * Math.sin(t * 4.0);
+    neonTower.setDiamondState(0xffb420, 2.35 * rbGlow);
     neonTower.setTowerSpill(0xcc44aa, 1.9);
   }
 
@@ -135,7 +147,8 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       }
     }
     neonTower.commitCells();
-    neonTower.setDiamondState(0xff4e1c, 2.5);
+    // Multicolor Neo-Color (DAB3D1BA): vivid vermilion-red Three-Diamond contrasting pastel mosaic
+    neonTower.setDiamondState(0xff2c12, 2.25);
     neonTower.setTowerSpill(0xff8866, 2.0);
   }
 
@@ -156,7 +169,12 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       }
     }
     neonTower.commitCells();
-    neonTower.setDiamondState(0xffaa22, 2.6);
+    // Spiral chase: clockwise 3-arm sequential flash + bright white-gold full glow (image_6ac159)
+    const spStep = Math.floor((t * 2.2) % 6);
+    const spArms = spStep < 3
+      ? [spStep === 0 ? 1.0 : 0.25, spStep === 1 ? 1.0 : 0.25, spStep === 2 ? 1.0 : 0.25]
+      : [1.0, 1.0, 1.0];
+    neonTower.setDiamondState(spStep < 3 ? 0xffa820 : 0xffe49c, 2.3, spArms);
     neonTower.setTowerSpill(0xff6644, 2.0);
   }
 
@@ -191,8 +209,11 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     }
     neonTower.commitCells();
 
-    const diamondLit = elapsed >= 10.6 ? Math.min(1, (elapsed - 10.6) / 0.4) : 0.0;
-    neonTower.setDiamondState(0xff9a1e, 2.7 * diamondLit);
+    // 1963.1.13 Opening Ceremony: sequential 3-arm clockwise ignition (10.6s -> 11.0s -> 11.4s) then full golden hold
+    const arm0 = elapsed >= 10.6 ? Math.min(1, (elapsed - 10.6) / 0.35) : 0.0;
+    const arm1 = elapsed >= 11.0 ? Math.min(1, (elapsed - 11.0) / 0.35) : 0.0;
+    const arm2 = elapsed >= 11.4 ? Math.min(1, (elapsed - 11.4) / 0.35) : 0.0;
+    neonTower.setDiamondState(0xffa418, 2.35, [arm0, arm1, arm2]);
     neonTower.setTowerSpill(0xff8844, 2.1 * towerProgress);
   }
 
@@ -235,7 +256,12 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     }
     neonTower.commitCells();
     const beatPulse = 0.75 + 0.25 * Math.pow(Math.max(0, Math.sin(beatPhase * Math.PI)), 2);
-    neonTower.setDiamondState(0xff8418, 2.7 * beatPulse);
+    // Music-Sync: 3-arm clockwise beat chase + 4th-beat all-3 golden flash
+    const mStep = Math.floor(beatPhase) % 4;
+    const mArms = mStep < 3
+      ? [mStep === 0 ? 1.0 : 0.22, mStep === 1 ? 1.0 : 0.22, mStep === 2 ? 1.0 : 0.22]
+      : [1.0, 1.0, 1.0];
+    neonTower.setDiamondState(0xffa21a, 2.35 * beatPulse, mArms);
     neonTower.setTowerSpill(0xff6633, 2.0 * beatPulse);
   }
 
