@@ -450,16 +450,11 @@ export function createRicohClockTexture() {
   const cy = 256;
   const r = 192;
 
-  // Subtle recessed dial ring shadow
-  ctx.strokeStyle = 'rgba(20, 22, 28, 0.22)';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 32, 0, Math.PI * 2);
-  ctx.stroke();
-
-  const letters = ['R', 'I', 'C', 'O', 'H', '•', 'W', 'A', 'T', 'C', 'H', '•'];
-  ctx.fillStyle = '#1a1e26';
-  ctx.font = '900 46px "Helvetica Neue", Arial, sans-serif';
+  // Direct-mounted dark letters on stone ashlar wall (no circular dial plate, matching Photos 1 & 2)
+  // Exact 12-position layout: 12='•', 1..5='R I C O H', 6='•', 7..11='W A T C H'
+  const letters = ['•', 'R', 'I', 'C', 'O', 'H', '•', 'W', 'A', 'T', 'C', 'H'];
+  ctx.fillStyle = '#151820';
+  ctx.font = '900 50px "Helvetica Neue", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 

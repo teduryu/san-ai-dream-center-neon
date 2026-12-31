@@ -435,16 +435,36 @@ def build_san_ai_glb(out_path):
     b.add_box(m_stainless, (-1.55, 1.38, 7.20), (0.14, 2.75, 0.35))
     b.add_box(m_stainless, (1.55, 1.38, 7.20), (0.14, 2.75, 0.35))
 
-    # Left & Right 3-Story Architectural Wing Walls (tangent to cylinder outer edge, zero interior intrusion)
-    b.add_box(m_rear_stone, (9.185, 5.55, 0.65), (4.33, 11.1, 0.85))
-    b.add_box(m_rear_stone, (-9.21, 5.55, -0.55), (4.38, 11.1, 0.85))
-    b.add_cylinder(m_stainless, (9.05, 12.18, 0.68), 0.96, 0.12, segs=24, open_ended=True)
+    # Symmetrical Rocket-Fin 3F Wing Walls (±35.5 deg along Chuo-dori & Harumi-dori) + Flagpoles + Sky Clock
+    wing_ang = 0.62
+    ax0, az0 = 7.10 * math.sin(math.radians(82.0)), 7.10 * math.cos(math.radians(82.0))
+    for d in (1.0, -1.0):
+        ry = d * wing_ang
+        # Wall center at local (d*2.8, 5.55, -0.39)
+        lx, lz = d * 2.8, -0.39
+        wx = d * ax0 + lx * math.cos(ry) + lz * math.sin(ry)
+        wz = az0 - lx * math.sin(ry) + lz * math.cos(ry)
+        b.add_box(m_rear_stone, (wx, 5.55, wz), (5.6, 11.1, 0.78), rot_y=ry)
+        # Outer vertical flagpole
+        flx, flz = d * 5.25, -0.39
+        fx = d * ax0 + flx * math.cos(ry) + flz * math.sin(ry)
+        fz = az0 - flx * math.sin(ry) + flz * math.cos(ry)
+        b.add_cylinder(m_stainless, (fx, 13.2, fz), 0.04, 4.2, segs=8)
+    # 3F-4F Sky Clock perched upright on top of angled Right Wing Wall (+35.5 deg)
+    clx, clz = 2.05, -0.39
+    cx = ax0 + clx * math.cos(wing_ang) + clz * math.sin(wing_ang)
+    cz = az0 - clx * math.sin(wing_ang) + clz * math.cos(wing_ang)
+    b.add_cylinder(m_stainless, (cx, 12.16, cz), 0.96, 0.12, segs=24, open_ended=True)
 
-    # Rear-Right Ricoh Watch Clock Slab (+X / -Z, tangent at x=6.75, z=-2.2 => r=7.10m, zero intrusion!)
-    b.add_box(m_rear_stone, (9.05, 15.6, -6.0), (4.6, 31.2, 7.6))
-    # 3D Ricoh Watch clock hands centered on +Z face (x = 9.05, y = 26.2, z = -2.12)
-    b.add_box(m_dark, (9.05, 26.52, -2.12), (0.11, 0.78, 0.08))
-    b.add_box(m_dark, (9.05, 26.68, -2.08), (0.07, 1.12, 0.08), rot_z=-0.52)
+    # Rear-Right Staircase Tower / Ricoh Watch Clock Slab (+X / -Z, rotated +15 deg, zero glass intrusion!)
+    r_ry = 0.26
+    b.add_box(m_rear_stone, (8.45, 15.6, -6.25), (4.9, 31.2, 7.8), rot_y=r_ry)
+    # 3D Ricoh Watch clock hands on +Z face of angled staircase tower
+    h_lx, h_lz = 0.10, 3.98
+    hx = 8.45 + h_lx * math.cos(r_ry) + h_lz * math.sin(r_ry)
+    hz = -6.25 - h_lx * math.sin(r_ry) + h_lz * math.cos(r_ry)
+    b.add_box(m_dark, (hx, 26.64, hz), (0.12, 0.84, 0.08), rot_y=r_ry)
+    b.add_box(m_dark, (hx + 0.02, 26.82, hz + 0.04), (0.072, 1.22, 0.08), rot_y=r_ry, rot_z=-0.52)
 
     # 2. Recessed Fluted San-ai Dark Collar + 3D Cursive Neon Logo + Belt
     b.add_cylinder(m_dark, (0.0, 32.1, 0.0), 6.85, 2.2, segs=64)
@@ -494,6 +514,8 @@ def build_san_ai_glb(out_path):
     b.add_cylinder(m_dark, (0.0, 47.65, 0.0), 7.06, 0.22, segs=64)
     b.add_torus(m_lattice, 47.92, 7.38, 0.14, major_segs=72, tube_segs=8)
     b.add_torus(m_lattice, 47.94, 2.15, 0.16, major_segs=36, tube_segs=8)
+    b.add_box(m_lattice, (0.0, 47.92, 0.0), (4.2, 0.22, 0.22), rot_y=math.pi / 4.0)
+    b.add_box(m_lattice, (0.0, 47.92, 0.0), (4.2, 0.22, 0.22), rot_y=-math.pi / 4.0)
     for i in range(24):
         a = (i / 24.0) * math.pi * 2.0
         b.add_box(m_lattice, (math.sin(a) * 4.76, 47.90, math.cos(a) * 4.76), (0.16, 0.28, 5.23), rot_y=a)
