@@ -141,6 +141,21 @@ def check_legacy_scripts(html_src: str) -> list:
     return errors
 
 
+
+def check_three_esm_hygiene() -> list:
+    errors = []
+    for js_file in sorted((ROOT / "src").rglob("*.js")):
+        txt = js_file.read_text(encoding="utf-8")
+        rel = js_file.relative_to(ROOT)
+        if "THREE." in txt and "import * as THREE from 'three'" not in txt:
+            errors.append(f"{rel}: uses THREE.* without `import * as THREE from 'three'`")
+        if "sRGBEncoding" in txt or "outputEncoding" in txt:
+            errors.append(f"{rel}: contains deprecated r128 encoding API (use SRGBColorSpace/outputColorSpace)")
+        if "window.THREE" in txt:
+            errors.append(f"{rel}: contains legacy window.THREE reference (use ES module import)")
+    return errors
+
+
 def check_fidelity_plan(plan_src: str) -> tuple:
     errors = []
     rows = re.findall(r"^\|\s*`(F-\d+)`\s*\|\s*\[(x| )\]\s*\|", plan_src, re.M)
@@ -171,6 +186,7 @@ def main() -> int:
     all_errors.extend(check_glb_dimension_sync(dims, glb_src))
     all_errors.extend(check_html_presets(constants_src, html_src))
     all_errors.extend(check_legacy_scripts(html_src))
+    all_errors.extend(check_three_esm_hygiene())
     plan_errors, done, total = check_fidelity_plan(plan_src)
     all_errors.extend(plan_errors)
 

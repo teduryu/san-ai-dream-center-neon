@@ -1,7 +1,7 @@
+import * as THREE from 'three';
 import { CAMERA_PRESETS } from '../constants.js';
 
 export function createCameraController(camera, domElement) {
-  const THREE = window.THREE;
 
   const target = new THREE.Vector3(...CAMERA_PRESETS.ginza4.target);
   const desiredTarget = target.clone();

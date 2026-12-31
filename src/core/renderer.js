@@ -1,7 +1,11 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TIME_PRESETS } from '../constants.js';
 
 function createEnvTexture(presetId) {
-  const THREE = window.THREE;
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 256;
@@ -45,12 +49,11 @@ function createEnvTexture(presetId) {
 
   const tex = new THREE.CanvasTexture(c);
   tex.mapping = THREE.EquirectangularReflectionMapping;
-  tex.encoding = THREE.sRGBEncoding;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 export function createRendererBundle(canvas) {
-  const THREE = window.THREE;
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -59,7 +62,7 @@ export function createRendererBundle(canvas) {
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;
@@ -174,8 +177,30 @@ export function createRendererBundle(canvas) {
   fillLight.position.set(-28, 22, -24);
   scene.add(fillLight);
 
-  // Direct native WebGLRenderer path: preserves true ACESFilmicToneMapping, toneMappingExposure,
-  // sRGBEncoding, and hardware MSAA (HalfFloat HDR selective bloom planned in Phase 1 / PR-02).
+  // HalfFloat HDR EffectComposer + MSAA + Selective UnrealBloomPass + OutputPass:
+  // Preserves linear HDR values (>1.0) for true selective neon bloom without 8-bit blowout,
+  // and applies ACESFilmicToneMapping + sRGB output conversion in OutputPass.
+  const initW = window.innerWidth;
+  const initH = window.innerHeight;
+  const hdrTarget = new THREE.WebGLRenderTarget(initW, initH, {
+    type: THREE.HalfFloatType,
+    samples: 4,
+  });
+  const composer = new EffectComposer(renderer, hdrTarget);
+  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  composer.setSize(initW, initH);
+
+  const renderPass = new RenderPass(scene, camera);
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(initW, initH),
+    TIME_PRESETS.night.bloomStrength,
+    TIME_PRESETS.night.bloomRadius,
+    TIME_PRESETS.night.bloomThreshold
+  );
+  const outputPass = new OutputPass();
+  composer.addPass(renderPass);
+  composer.addPass(bloomPass);
+  composer.addPass(outputPass);
 
   function applyTimePreset(presetId) {
     const p = TIME_PRESETS[presetId] || TIME_PRESETS.night;
@@ -194,6 +219,9 @@ export function createRendererBundle(canvas) {
     fillLight.intensity = p.fillIntensity;
 
     renderer.toneMappingExposure = p.exposure;
+    bloomPass.strength = p.bloomStrength;
+    bloomPass.radius = p.bloomRadius;
+    bloomPass.threshold = p.bloomThreshold;
 
     if (presetId === 'day') {
       groundMat.color.setHex(0x6e737b);
@@ -217,10 +245,13 @@ export function createRendererBundle(canvas) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    composer.setSize(w, h);
+    bloomPass.resolution.set(w, h);
   }
 
   function render() {
-    renderer.render(scene, camera);
+    composer.render();
   }
 
   return {

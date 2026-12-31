@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 // High-precision procedural geometry builders for San-ai Dream Center:
 // 1. Cylindrically conformed Mitsubishi Three-Diamond (スリーダイヤ) with perforated mesh & bezel
 // 2. True 3D hand-crafted 1963 cursive "San-ai" neon glass tubes wrapped on the dark collar
@@ -34,7 +35,6 @@ export function createCurvedThreeDiamondGroup({
   armFaceMats = null,
   armTubeMats = null,
 }) {
-  const THREE = window.THREE;
   const group = new THREE.Group();
 
   // Parametric rhombus grid: u in [0, 1], v in [0, 1]
@@ -188,7 +188,6 @@ export function createSanAiNeonLogo3D({
   backingMat,
   standoffMat,
 }) {
-  const THREE = window.THREE;
   const group = new THREE.Group();
 
   // Stroke paths in local meters (x, y) — carefully proportioned to 1963 San-ai script
@@ -310,7 +309,6 @@ export function createSanAiNeonLogo3D({
  * Create a curved cylindrical arc strip for glass curtain wall banners or curved signs.
  */
 export function createCurvedStripGeometry(radius, height, thetaStart, thetaLength, radialSegs = 8) {
-  const THREE = window.THREE;
   return new THREE.CylinderGeometry(
     radius,
     radius,

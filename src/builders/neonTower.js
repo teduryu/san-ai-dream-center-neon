@@ -1,8 +1,8 @@
+import * as THREE from 'three';
 import { DIM } from '../constants.js';
 import { createCurvedThreeDiamondGroup } from '../core/geometry.js';
 
 export function buildNeonTower(materials) {
-  const THREE = window.THREE;
   const root = new THREE.Group();
   root.name = 'MitsubishiNeonTower';
 
@@ -332,7 +332,7 @@ export function buildNeonTower(materials) {
   beacon.position.y = DIM.ANTENNA_TOP + 0.05;
   root.add(beacon);
 
-  const towerLight = new THREE.PointLight(0xff4422, 0.75, 40, 1.5);
+  const towerLight = new THREE.PointLight(0xff4422, 32.0, 40, 1.5);
   towerLight.position.set(0, 41.5, 9.8);
   root.add(towerLight);
 
@@ -378,7 +378,7 @@ export function buildNeonTower(materials) {
 
   function setTowerSpill(hexColor, intensity) {
     towerLight.color.setHex(hexColor);
-    towerLight.intensity = intensity * 0.42;
+    towerLight.intensity = intensity * 24.0;
   }
 
   function setBeacon(on) {
