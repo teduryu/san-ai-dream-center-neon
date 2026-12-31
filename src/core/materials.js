@@ -1,13 +1,13 @@
 // Shared PBR materials and procedural high-resolution CanvasTextures
-// for signage, banners, perforated diamond faces, and the Ricoh Watch clock wall.
+// for signage, banners, perforated diamond faces, luminous ceilings, stone ashlar, wire glass, and clocks.
 
 export function createMaterials() {
   const THREE = window.THREE;
 
   const stainless = new THREE.MeshStandardMaterial({
-    color: 0xd8dee6,
-    metalness: 0.86,
-    roughness: 0.22,
+    color: 0xdbe1e9,
+    metalness: 0.88,
+    roughness: 0.20,
   });
 
   const darkMetal = new THREE.MeshStandardMaterial({
@@ -16,21 +16,42 @@ export function createMaterials() {
     roughness: 0.40,
   });
 
+  const gasketRubber = new THREE.MeshStandardMaterial({
+    color: 0x111317,
+    metalness: 0.12,
+    roughness: 0.82,
+  });
+
   const spandrelMat = new THREE.MeshStandardMaterial({
-    color: 0x9ea7b2,
-    metalness: 0.64,
-    roughness: 0.32,
+    color: 0xa4adb8,
+    metalness: 0.66,
+    roughness: 0.30,
   });
 
   const glassCurtain = new THREE.MeshPhysicalMaterial({
-    color: 0xbdd4e8,
-    metalness: 0.08,
-    roughness: 0.08,
+    color: 0xc4daf0,
+    metalness: 0.10,
+    roughness: 0.06,
     transparent: true,
-    opacity: 0.30,
-    reflectivity: 0.9,
+    opacity: 0.28,
+    reflectivity: 0.95,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    clearcoatRoughness: 0.05,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  // Shinko Glass of Toyama fire-code curved wire-reinforced glass (rear bays)
+  const wireTex = createWireGlassTexture();
+  const wireGlassCurtain = new THREE.MeshPhysicalMaterial({
+    color: 0xb8cde0,
+    map: wireTex,
+    metalness: 0.14,
+    roughness: 0.12,
+    transparent: true,
+    opacity: 0.38,
+    reflectivity: 0.85,
+    clearcoat: 0.9,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -42,21 +63,35 @@ export function createMaterials() {
   });
 
   const coreWall = new THREE.MeshStandardMaterial({
-    color: 0x7e7a74,
-    roughness: 0.78,
-    metalness: 0.08,
+    color: 0x7b7770,
+    roughness: 0.76,
+    metalness: 0.10,
   });
 
+  const ashlarTex = createStoneAshlarTexture();
   const rearStone = new THREE.MeshStandardMaterial({
-    color: 0x8e887f,
-    roughness: 0.86,
+    color: 0x9b958b,
+    map: ashlarTex,
+    roughness: 0.84,
     metalness: 0.05,
   });
 
   const podiumStone = new THREE.MeshStandardMaterial({
-    color: 0x3b3d42,
-    roughness: 0.75,
-    metalness: 0.12,
+    color: 0x35373d,
+    roughness: 0.68,
+    metalness: 0.16,
+  });
+
+  const nagareReliefStone = new THREE.MeshStandardMaterial({
+    color: 0x52504c,
+    roughness: 0.42,
+    metalness: 0.28,
+  });
+
+  const graniteSculpture = new THREE.MeshStandardMaterial({
+    color: 0x8b867d,
+    roughness: 0.38,
+    metalness: 0.15,
   });
 
   const latticeAluminum = new THREE.MeshStandardMaterial({
@@ -65,7 +100,6 @@ export function createMaterials() {
     roughness: 0.38,
   });
 
-  // High-density diamond perforated mesh texture matching Photo 1 daytime look & Photo 2/6/7 night glow
   const perfTex = createPerforatedTexture();
   const diamondShellMat = new THREE.MeshStandardMaterial({
     color: 0x222328,
@@ -97,21 +131,161 @@ export function createMaterials() {
     metalness: 0.08,
   });
 
+  const luminousCeilingTex = createLuminousCeilingTexture();
+
   return {
     stainless,
     darkMetal,
+    gasketRubber,
     spandrelMat,
     glassCurtain,
+    wireGlassCurtain,
     concreteFloor,
     coreWall,
     rearStone,
     podiumStone,
+    nagareReliefStone,
+    graniteSculpture,
     latticeAluminum,
     diamondShellMat,
     diamondBezelMat,
     diamondFaceMat,
     sanAiRedNeon,
+    luminousCeilingTex,
   };
+}
+
+// Radial 24-bay + concentric 4-ring 2,000-lux luminous ceiling diffuser texture (Photo 2)
+function createLuminousCeilingTexture() {
+  const THREE = window.THREE;
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 1024;
+  const ctx = c.getContext('2d');
+  const cx = 512;
+  const cy = 512;
+
+  // Warm 1963 fluorescent white-amber radial gradient
+  const grad = ctx.createRadialGradient(cx, cy, 140, cx, cy, 500);
+  grad.addColorStop(0.0, '#fff2cf');
+  grad.addColorStop(0.45, '#fff9e6');
+  grad.addColorStop(0.85, '#ffefc8');
+  grad.addColorStop(1.0, '#f0d8a8');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 1024);
+
+  // Subtle concentric aluminum diffuser louver rings
+  ctx.strokeStyle = 'rgba(130, 115, 92, 0.42)';
+  for (const r of [190, 265, 340, 415, 488]) {
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 24 radial structural ceiling louver spokes (aligned with 24 curtain wall bays)
+  ctx.strokeStyle = 'rgba(115, 102, 84, 0.48)';
+  ctx.lineWidth = 5;
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 160, cy + Math.sin(a) * 160);
+    ctx.lineTo(cx + Math.cos(a) * 510, cy + Math.sin(a) * 510);
+    ctx.stroke();
+  }
+
+  // 48 finer intermediate egg-crate ribs
+  ctx.strokeStyle = 'rgba(130, 115, 95, 0.22)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 48; i++) {
+    const a = ((i + 0.5) / 48) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 265, cy + Math.sin(a) * 265);
+    ctx.lineTo(cx + Math.cos(a) * 510, cy + Math.sin(a) * 510);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.encoding = THREE.sRGBEncoding;
+  return tex;
+}
+
+// Ashlar stone panel joint texture for Rear Ricoh Watch Clock Wing (Photos 1 & 2)
+function createStoneAshlarTexture() {
+  const THREE = window.THREE;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#999287';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const rows = 16;
+  const cols = 8;
+  const rh = 512 / rows;
+  const cw = 512 / cols;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * (cw * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      // Deterministic subtle stone tone variation
+      const hash = Math.sin((r * 37 + col * 19) * 12.9898) * 43758.5453;
+      const frac = hash - Math.floor(hash);
+      const v = Math.floor(142 + frac * 22);
+      ctx.fillStyle = `rgb(${v}, ${v - 5}, ${v - 11})`;
+      ctx.fillRect(col * cw + offset + 1, r * rh + 1, cw - 2, rh - 2);
+    }
+  }
+
+  // Crisp mortar joint lines
+  ctx.strokeStyle = 'rgba(42, 39, 35, 0.45)';
+  ctx.lineWidth = 2;
+  for (let r = 0; r <= rows; r++) {
+    ctx.beginPath();
+    ctx.moveTo(0, r * rh);
+    ctx.lineTo(512, r * rh);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  tex.encoding = THREE.sRGBEncoding;
+  return tex;
+}
+
+// Diamond wire-reinforced glass texture (Shinko Glass of Toyama fire-code panels)
+function createWireGlassTexture() {
+  const THREE = window.THREE;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgba(180, 205, 225, 0.35)';
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = 'rgba(45, 55, 65, 0.42)';
+  ctx.lineWidth = 1.5;
+  const step = 32;
+  for (let i = -256; i <= 512; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 256, 256);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(i, 256);
+    ctx.lineTo(i + 256, 0);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 18);
+  tex.encoding = THREE.sRGBEncoding;
+  return tex;
 }
 
 function createPerforatedTexture() {
@@ -121,17 +295,14 @@ function createPerforatedTexture() {
   c.height = 512;
   const ctx = c.getContext('2d');
 
-  // Dark gunmetal perforated plate background (visible in daytime Photo 1)
   ctx.fillStyle = '#33343a';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle internal neon tube bands shining through the holes
   const grad = ctx.createLinearGradient(0, 0, 512, 0);
   for (let i = 0; i <= 8; i++) {
     grad.addColorStop(i / 8, i % 2 === 0 ? '#ffffff' : '#d8d8d8');
   }
 
-  // Staggered hexagonal perforated mesh holes
   ctx.fillStyle = grad;
   const stepX = 16;
   const stepY = 14;
@@ -145,7 +316,6 @@ function createPerforatedTexture() {
     }
   }
 
-  // Subtle internal structural divider lines inside diamond housing
   ctx.strokeStyle = 'rgba(20, 20, 24, 0.45)';
   ctx.lineWidth = 4;
   ctx.strokeRect(2, 2, 508, 508);
@@ -158,9 +328,6 @@ function createPerforatedTexture() {
   return tex;
 }
 
-// Generate 360-degree illuminated belt CanvasTexture for each historical era
-// Faithfully reflects horizontal ribbed fascia (Photo 1), condensed English (Photo 3/4),
-// bold Kanji (Photo 6), and multicolor Neo-Color (Photo 8).
 export function createBeltTexture(presetId) {
   const THREE = window.THREE;
   const c = document.createElement('canvas');
@@ -168,7 +335,6 @@ export function createBeltTexture(presetId) {
   c.height = 384;
   const ctx = c.getContext('2d');
 
-  // Milk-white backlit acrylic base with realistic light-box top/bottom vignette
   const bgGrad = ctx.createLinearGradient(0, 0, 0, c.height);
   if (presetId === 'kanji1965') {
     bgGrad.addColorStop(0, '#cfdbe8');
@@ -184,7 +350,6 @@ export function createBeltTexture(presetId) {
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, c.width, c.height);
 
-  // Photo 1 hiragana era had fine horizontal metallic/acrylic louver ribs across the belt
   if (presetId === 'hiragana1963') {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
     for (let y = 18; y < c.height - 18; y += 22) {
@@ -192,7 +357,6 @@ export function createBeltTexture(presetId) {
     }
   }
 
-  // Panel joint seams (36 divisions around cylinder)
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.12)';
   ctx.lineWidth = 3;
   for (let i = 0; i < 36; i++) {
@@ -203,7 +367,6 @@ export function createBeltTexture(presetId) {
     ctx.stroke();
   }
 
-  // Top & bottom recessed shadow molding
   ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
   ctx.fillRect(0, 0, c.width, 18);
   ctx.fillRect(0, c.height - 18, c.width, 18);
@@ -212,8 +375,6 @@ export function createBeltTexture(presetId) {
   ctx.textBaseline = 'middle';
 
   if (presetId === 'english1963') {
-    // Photo 3 & 4: Bold condensed industrial sans-serif "MITSUBISHI ELECTRIC MFG. CO."
-    ctx.save();
     ctx.fillStyle = '#15181e';
     ctx.font = '900 225px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
     const reps = 2;
@@ -221,13 +382,11 @@ export function createBeltTexture(presetId) {
       const cx = ((i + 0.5) / reps) * c.width;
       ctx.save();
       ctx.translate(cx, c.height * 0.53);
-      ctx.scale(0.84, 1.0); // Authentic 1963 condensed proportions
+      ctx.scale(0.84, 1.0);
       ctx.fillText('MITSUBISHI ELECTRIC MFG. CO.', 0, 0);
       ctx.restore();
     }
-    ctx.restore();
   } else if (presetId === 'hiragana1963') {
-    // Photo 1: Raised 3D-feel rounded hiragana "みつびしでんき" with subtle drop shadow
     const reps = 3;
     ctx.font = '900 182px "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
     for (let i = 0; i < reps; i++) {
@@ -238,7 +397,6 @@ export function createBeltTexture(presetId) {
       ctx.fillText('みつびしでんき', cx, c.height * 0.53);
     }
   } else if (presetId === 'kanji1965') {
-    // Photo 6: Bold heavy kanji "三菱電機"
     ctx.fillStyle = '#101722';
     ctx.font = '900 220px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
     const reps = 4;
@@ -247,7 +405,6 @@ export function createBeltTexture(presetId) {
       ctx.fillText('三菱電機', cx, c.height * 0.53);
     }
   } else if (presetId === 'neocolor1968') {
-    // Photo 8: Multicolor "ネオカラー" flanked by "三菱カラーテレビ" and "三菱電機"
     const reps = 2;
     const segW = c.width / reps;
     for (let i = 0; i < reps; i++) {
@@ -281,7 +438,6 @@ export function createBeltTexture(presetId) {
   return tex;
 }
 
-// Generate Ricoh Watch rear building wall clock texture (visible in 1963 photos)
 export function createRicohClockTexture() {
   const THREE = window.THREE;
   const c = document.createElement('canvas');
@@ -292,11 +448,18 @@ export function createRicohClockTexture() {
 
   const cx = 256;
   const cy = 256;
-  const r = 190;
+  const r = 192;
+
+  // Subtle recessed dial ring shadow
+  ctx.strokeStyle = 'rgba(20, 22, 28, 0.22)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 32, 0, Math.PI * 2);
+  ctx.stroke();
 
   const letters = ['R', 'I', 'C', 'O', 'H', '•', 'W', 'A', 'T', 'C', 'H', '•'];
-  ctx.fillStyle = '#1d2128';
-  ctx.font = '900 44px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillStyle = '#1a1e26';
+  ctx.font = '900 46px "Helvetica Neue", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -307,31 +470,11 @@ export function createRicohClockTexture() {
     ctx.fillText(letters[i], x, y);
   }
 
-  ctx.strokeStyle = '#181c22';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = 14;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.sin(0.08) * 110, cy - Math.cos(0.08) * 110);
-  ctx.stroke();
-
-  ctx.lineWidth = 9;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.sin(Math.PI / 6) * 155, cy - Math.cos(Math.PI / 6) * 155);
-  ctx.stroke();
-
-  ctx.fillStyle = '#181c22';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 14, 0, Math.PI * 2);
-  ctx.fill();
-
   const tex = new THREE.CanvasTexture(c);
   tex.encoding = THREE.sRGBEncoding;
   return tex;
 }
 
-// Helper to draw a vertical Japanese banner CanvasTexture
 export function createVerticalBannerTexture({ bg, fg, accent, lines, topMark = false }) {
   const THREE = window.THREE;
   const c = document.createElement('canvas');

@@ -51,7 +51,6 @@ export const DIM = {
   TOWER_ROWS: 12,              // 12 vertical rows (~1.067 m each)
 
   // Mitsubishi Three-Diamond (スリーダイヤ) mounted on 3 faces (120 deg apart)
-  // Proportions matched to Photo 1 & Photo 8: top tip reaches ~47.15 m, lower tips ~41.8 m
   DIAMOND_RADIUS: 7.56,        // Cylindrically wrapped proud of the outer lattice
   DIAMOND_FACES: 3,            // 3 faces at 120 deg intervals
   DIAMOND_BASE_ANGLES: [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3],
@@ -68,7 +67,6 @@ export const DIM = {
   REAR_WING_OFFSET_Z: -8.6,
 };
 
-// Era-selectable illuminated belt presets
 export const BELT_PRESETS = {
   english1963: {
     id: 'english1963',
@@ -92,7 +90,6 @@ export const BELT_PRESETS = {
   },
 };
 
-// Era-selectable glass curtain wall vertical banner presets
 export const BANNER_PRESETS = {
   none1963: {
     id: 'none1963',
@@ -112,7 +109,6 @@ export const BANNER_PRESETS = {
   },
 };
 
-// Lighting & Time-of-day presets
 export const TIME_PRESETS = {
   night: {
     id: 'night',
@@ -179,7 +175,6 @@ export const TIME_PRESETS = {
   },
 };
 
-// Electronic-brain neon sequencer modes
 export const NEON_MODES = {
   auto: { id: 'auto', label: '電子頭脳オートプログラム' },
   opening1963: { id: 'opening1963', label: '1963.1.13 開館点灯式シーケンス' },
@@ -189,7 +184,6 @@ export const NEON_MODES = {
   musicSync: { id: 'musicSync', label: '音楽連動（電子頭脳リズム）' },
 };
 
-// Curated camera views (all looking toward San-ai Dream Center)
 export const CAMERA_PRESETS = {
   ginza4: {
     id: 'ginza4',
@@ -214,6 +208,12 @@ export const CAMERA_PRESETS = {
     label: 'ガラス円筒・光天井・スカイクロック',
     pos: [14, 15, 19],
     target: [0, 15, 0],
+  },
+  entranceClose: {
+    id: 'entranceClose',
+    label: '1F〜3F エントランス・コイコリン・展示車',
+    pos: [13, 5.2, 16],
+    target: [0, 4.5, 0],
   },
   rearClock: {
     id: 'rearClock',

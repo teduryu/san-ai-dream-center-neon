@@ -209,7 +209,6 @@ class GlbBuilder:
             pos, nrm, idx = [], [], []
             stride = subs + 1
 
-            # Front curved face
             for i in range(subs + 1):
                 u = i / subs
                 for j in range(subs + 1):
@@ -227,7 +226,6 @@ class GlbBuilder:
                     d = i * stride + (j + 1)
                     idx.extend([a, d, c, a, c, b])
 
-            # Perimeter curved side walls
             perim = (
                 [(i / subs, 0.0) for i in range(subs)]
                 + [(1.0, j / subs) for j in range(subs)]
@@ -267,7 +265,6 @@ class GlbBuilder:
         for pts in strokes:
             pts3d = [project_to_cylinder(lx, ly, 0.0, base_angle, neon_r, center_y) for lx, ly in pts]
             self.add_tube_polyline(mat_idx, pts3d, radius=0.044, radial_segs=6)
-        # Dot above 'i'
         dp = project_to_cylinder(1.26, 0.36, 0.0, base_angle, neon_r, center_y)
         self.add_cylinder(mat_idx, dp, 0.06, 0.08, segs=8)
 
@@ -377,13 +374,13 @@ class GlbBuilder:
 def build_san_ai_glb(out_path):
     b = GlbBuilder()
 
-    m_stainless = b.add_material("StainlessSteel", [0.85, 0.87, 0.90, 1.0], metallic=0.86, roughness=0.22)
-    m_spandrel = b.add_material("SpandrelMetal", [0.62, 0.65, 0.70, 1.0], metallic=0.64, roughness=0.32)
-    m_glass = b.add_material("CurvedGlass", [0.74, 0.83, 0.91, 0.30], metallic=0.1, roughness=0.08,
+    m_stainless = b.add_material("StainlessSteel", [0.85, 0.87, 0.90, 1.0], metallic=0.88, roughness=0.20)
+    m_spandrel = b.add_material("SpandrelMetal", [0.64, 0.68, 0.72, 1.0], metallic=0.66, roughness=0.30)
+    m_glass = b.add_material("CurvedGlass", [0.76, 0.85, 0.93, 0.28], metallic=0.1, roughness=0.06,
                              alpha_mode="BLEND", double_sided=True)
     m_concrete = b.add_material("ConcreteSlab", [0.79, 0.76, 0.72, 1.0], metallic=0.05, roughness=0.82)
     m_core = b.add_material("CenterCore", [0.49, 0.48, 0.45, 1.0], metallic=0.08, roughness=0.78)
-    m_luminous = b.add_material("LuminousCeiling2000lx", [1.0, 0.96, 0.85, 1.0], metallic=0.0, roughness=0.4,
+    m_luminous = b.add_material("LuminousCeiling2000lx", [1.0, 0.96, 0.85, 1.0], metallic=0.0, roughness=0.35,
                                 emissive=[1.0, 0.85, 0.55], double_sided=True)
     m_dark = b.add_material("DarkCollarMetal", [0.10, 0.11, 0.13, 1.0], metallic=0.58, roughness=0.40)
     m_sanai_neon = b.add_material("SanAiRedNeon", [1.0, 0.23, 0.18, 1.0], metallic=0.08, roughness=0.2,
@@ -395,37 +392,66 @@ def build_san_ai_glb(out_path):
                                 emissive=[1.0, 0.18, 0.08])
     m_diamond = b.add_material("MitsubishiThreeDiamond", [1.0, 0.48, 0.10, 1.0], metallic=0.30, roughness=0.44,
                                emissive=[1.0, 0.45, 0.08])
-    m_rear_stone = b.add_material("RearWingStone", [0.56, 0.53, 0.50, 1.0], metallic=0.05, roughness=0.86)
-    m_podium = b.add_material("PodiumDarkStone", [0.23, 0.24, 0.26, 1.0], metallic=0.12, roughness=0.75)
+    m_rear_stone = b.add_material("RearWingStone", [0.60, 0.58, 0.54, 1.0], metallic=0.05, roughness=0.84)
+    m_podium = b.add_material("PodiumDarkStone", [0.21, 0.22, 0.24, 1.0], metallic=0.16, roughness=0.68)
+    m_car_body = b.add_material("ShowroomCarBody", [0.78, 0.80, 0.78, 1.0], metallic=0.55, roughness=0.30)
 
     floor_y = [0.0, 4.2, 7.7, 11.1, 14.4, 17.7, 21.0, 24.3, 27.6, 31.0]
 
-    # 1. Center Core & 9 Floors + 2,000-lux Luminous Ceilings
-    b.add_cylinder(m_core, (0.0, 15.5, 0.0), 2.20, 31.0, segs=32)
+    # 1. Center Core & 9 Floors + 2,000-lux Radial Luminous Ceilings + Curved Inner Stairs
+    b.add_cylinder(m_core, (0.0, 15.5, 0.0), 2.20, 31.0, segs=36)
     for f in range(9):
         yb, yt = floor_y[f], floor_y[f + 1]
         b.add_cylinder(m_concrete, (0.0, yb + 0.17, 0.0), 6.82, 0.34, segs=48)
         b.add_cylinder(m_spandrel, (0.0, yb + 0.26, 0.0), 7.12, 0.52, segs=48, open_ended=True)
-        b.add_ring_disk(m_luminous, yt - 0.22, 2.45, 6.60, segs=48)
-        b.add_torus(m_stainless, yb + (yt - yb) * 0.52, 7.11, 0.032, major_segs=48, tube_segs=6)
+        b.add_torus(m_stainless, yb + 0.52, 7.155, 0.028, major_segs=48, tube_segs=6)
+        b.add_ring_disk(m_luminous, yt - 0.22, 2.42, 6.64, segs=48)
+        b.add_torus(m_stainless, yb + (yt - yb) * 0.52, 7.12, 0.030, major_segs=48, tube_segs=6)
 
-    b.add_cylinder(m_spandrel, (0.0, 30.85, 0.0), 7.15, 0.45, segs=48)
+        # Radial ceiling ribs (12 per floor for lightweight GLB fidelity)
+        for i in range(12):
+            a = (i / 12.0) * math.pi * 2.0
+            b.add_box(m_stainless, (math.sin(a) * 4.5, yt - 0.27, math.cos(a) * 4.5), (0.045, 0.11, 4.1), rot_y=a)
 
+        # Curved inner stairs linking 4F-5F, 6F-7F, 8F-9F
+        if f in (3, 5, 7):
+            sa = -0.42 * math.pi if f == 3 else (0.12 * math.pi if f == 5 else -0.22 * math.pi)
+            for s in range(12):
+                fr = (s + 0.5) / 12.0
+                ang = sa + fr * 0.72
+                b.add_box(m_concrete, (math.sin(ang) * 3.25, yb + 0.34 + fr * (yt - yb), math.cos(ang) * 3.25),
+                          (0.95, 0.08, 0.32), rot_y=ang + math.pi / 2)
+
+    # 1F & 2F Vintage Showroom Car Silhouettes
+    b.add_box(m_car_body, (3.2, 0.98, 3.6), (1.48, 0.60, 3.80), rot_y=0.65)
+    b.add_box(m_car_body, (-2.9, 5.18, 3.8), (1.48, 0.60, 3.80), rot_y=-0.55)
+
+    b.add_cylinder(m_spandrel, (0.0, 30.85, 0.0), 7.16, 0.45, segs=48)
+
+    # 24 Compound T-Fin Stainless Mullions & Curved Glass Curtain Wall
     for i in range(24):
         a = (i / 24.0) * math.pi * 2.0
-        b.add_box(m_stainless, (math.sin(a) * 7.10, 15.5, math.cos(a) * 7.10), (0.11, 31.0, 0.18), rot_y=a)
+        b.add_box(m_stainless, (math.sin(a) * 7.08, 15.5, math.cos(a) * 7.08), (0.11, 31.0, 0.16), rot_y=a)
+        b.add_box(m_stainless, (math.sin(a) * 7.16, 15.5, math.cos(a) * 7.16), (0.042, 31.0, 0.24), rot_y=a)
     b.add_cylinder(m_glass, (0.0, 15.5, 0.0), 7.04, 30.6, segs=48, open_ended=True)
+
+    # 1F Entrance Portal
+    b.add_box(m_stainless, (0.0, 2.75, 7.28), (3.2, 0.24, 0.55))
+    b.add_box(m_stainless, (-1.55, 1.38, 7.20), (0.14, 2.75, 0.35))
+    b.add_box(m_stainless, (1.55, 1.38, 7.20), (0.14, 2.75, 0.35))
 
     # 3F-4F Sky Clock Ring
     ca = math.pi * 0.25
-    b.add_cylinder(m_stainless, (math.sin(ca) * 7.28, 11.25, math.cos(ca) * 7.28), 0.92, 0.12, segs=24, open_ended=True)
+    b.add_cylinder(m_stainless, (math.sin(ca) * 7.36, 11.28, math.cos(ca) * 7.36), 0.96, 0.12, segs=24, open_ended=True)
 
-    # Flanking walls & Rear Ricoh Watch Wing
-    for fa in (-math.pi * 0.62, math.pi * 0.62):
-        b.add_box(m_podium, (math.sin(fa) * 8.2, 3.8, math.cos(fa) * 8.2), (4.6, 7.6, 1.4), rot_y=fa + math.pi / 2)
+    # Flanking Nagare Relief Walls, Koi-korin Plinths & Rear Ricoh Watch Wing
+    for fa in (-math.pi * 0.58, math.pi * 0.58):
+        b.add_box(m_podium, (math.sin(fa) * 8.15, 3.85, math.cos(fa) * 8.15), (4.8, 7.7, 1.45), rot_y=fa + math.pi / 2)
     b.add_box(m_rear_stone, (-5.8, 14.2, -8.6), (9.2, 28.4, 7.8))
+    b.add_box(m_spandrel, (-5.8, 28.65, -8.6), (9.42, 0.55, 8.02))
+    b.add_box(m_dark, (-6.6, 29.5, -9.2), (4.4, 2.1, 3.8))
 
-    # 2. Recessed Fluted San-ai Dark Collar (31.0 - 33.2 m) + 3D Cursive Neon Logo + Belt (33.2 - 35.1 m)
+    # 2. Recessed Fluted San-ai Dark Collar + 3D Cursive Neon Logo + Belt
     b.add_cylinder(m_dark, (0.0, 32.1, 0.0), 6.85, 2.2, segs=64)
     for k in range(3):
         a = k * (2.0 * math.pi / 3.0)
@@ -435,7 +461,7 @@ def build_san_ai_glb(out_path):
     b.add_torus(m_stainless, 33.25, 7.405, 0.065, major_segs=64, tube_segs=6)
     b.add_torus(m_stainless, 35.05, 7.405, 0.065, major_segs=64, tube_segs=6)
 
-    # 3. Main Roof Neon Tower (35.1 - 48.0 m): Inner Neon Drum + Deep 36x12 3D X-Lattice
+    # 3. Main Roof Neon Tower (35.1 - 48.0 m)
     drum_bot, drum_top = 35.1, 47.9
     drum_h = drum_top - drum_bot
     cols, rows = 36, 12
@@ -465,12 +491,10 @@ def build_san_ai_glb(out_path):
             b.add_box(m_lattice, (px, y, pz), (0.038, row_h * 0.94, 0.18), rot_y=a)
             b.add_box(m_lattice, (px, y, pz), (outer_w * 0.94, 0.038, 0.18), rot_y=a)
 
-    # 3x Cylindrically-Wrapped Mitsubishi Three-Diamond at 120 deg intervals
     for k in range(3):
         a = k * (2.0 * math.pi / 3.0)
         b.add_curved_three_diamond(m_diamond, a, 7.56, 43.75, length=3.38, half_w=1.12, depth=0.34)
 
-    # Roof crown cap (48.0 m), penthouse hatch, double handrail, 6 davits & lightning mast (50.6 m)
     b.add_cylinder(m_spandrel, (0.0, 47.88, 0.0), 7.54, 0.24, segs=64)
     b.add_cylinder(m_dark, (0.0, 48.68, 0.0), 2.6, 1.35, segs=24)
     b.add_torus(m_stainless, 48.52, 7.04, 0.032, major_segs=48, tube_segs=6)

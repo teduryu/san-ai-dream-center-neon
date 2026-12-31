@@ -31,7 +31,6 @@
     }
     #viewport:active { cursor: grabbing; }
 
-    /* Title badge */
     .title-badge {
       position: fixed;
       top: 16px;
@@ -59,7 +58,6 @@
       line-height: 1.45;
     }
 
-    /* Control panel */
     #hud-panel {
       position: fixed;
       top: 16px;
@@ -244,6 +242,7 @@
           <option value="wakoAerial">和光時計塔側 俯瞰</option>
           <option value="neonClose">屋上ネオン塔 クローズアップ</option>
           <option value="glassClose">ガラス円筒・光天井・スカイクロック</option>
+          <option value="entranceClose">1F〜3F エントランス・コイコリン・展示車</option>
           <option value="rearClock">背面リコー時計棟 側</option>
         </select>
       </div>
@@ -261,7 +260,6 @@
 
   <div class="hint">左ドラッグ：回転 ／ 右ドラッグ・Shift：平行移動 ／ ホイール：ズーム</div>
 
-  <!-- Three.js r128 + Postprocessing (zero-build CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
