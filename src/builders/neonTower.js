@@ -364,14 +364,15 @@ export function buildNeonTower(materials) {
     for (let i = 0; i < 3; i++) {
       const f = armFactors[i] ?? 1.0;
       const lit = emissiveIntensity * f;
-      // Backlit perforated mesh face (bright & saturated under native ACES tone mapping)
+      // Uniform high-luminance glow across both backlit face and dense parallel neon tubes
+      // (clearly brighter than the surrounding red/blue drum, with zero outlier bright lines!)
       armFaceMats[i].emissive.setHex(hexColor);
-      armFaceMats[i].emissiveIntensity = lit * 1.15;
+      armFaceMats[i].emissiveIntensity = lit * 0.85;
       armFaceMats[i].color.setHex(lit > 0.08 ? hexColor : 0x201c1c);
-      // 3D curved glass neon tubes mounted on the front face
+
       armTubeMats[i].emissive.setHex(hexColor);
-      armTubeMats[i].emissiveIntensity = lit * 1.75;
-      armTubeMats[i].color.setHex(lit > 0.08 ? hexColor : 0x2a2c32);
+      armTubeMats[i].emissiveIntensity = lit * 1.05;
+      armTubeMats[i].color.setHex(lit > 0.08 ? hexColor : 0x282a30);
     }
   }
 
