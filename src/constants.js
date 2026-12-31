@@ -1,5 +1,5 @@
 // Real-world dimensions in meters (1 Three.js unit = 1.0 m, Y-up, ground y = 0)
-// Grounded in 1963 Nikken Sekkei / Shoji Hayashi architectural specs & period photography.
+// Grounded in 1963 Nikken Sekkei / Shoji Hayashi architectural specs, schematic, & period photography.
 
 export const DIM = {
   // Overall heights
@@ -59,12 +59,12 @@ export const DIM = {
   DIAMOND_HALF_W: 1.12,        // Half-width of each rhombus (true 60/120 deg proportion)
   DIAMOND_DEPTH: 0.34,
 
-  // Rear Ricoh Watch clock wing (tucked behind cylinder, -Z / -X quadrant)
-  REAR_WING_WIDTH: 9.2,
-  REAR_WING_DEPTH: 7.8,
-  REAR_WING_HEIGHT: 28.4,
-  REAR_WING_OFFSET_X: -5.8,
-  REAR_WING_OFFSET_Z: -8.6,
+  // Rear-Right Ricoh Watch Clock Slab (tangent to cylinder's +X / -Z shoulder, zero interior intrusion)
+  REAR_WING_WIDTH: 4.6,        // X span: +6.75 m .. +11.35 m (tangent at z=-2.2m: sqrt(6.75^2+2.2^2)=7.10m)
+  REAR_WING_DEPTH: 7.6,        // Z span: -9.8 m .. -2.2 m (front clock face at z = -2.2 m)
+  REAR_WING_HEIGHT: 31.2,      // Rises flush to 9F eaves / San-ai collar line
+  REAR_WING_OFFSET_X: 9.05,    // Center X (+X = right side facing Ginza 4-chome)
+  REAR_WING_OFFSET_Z: -6.0,    // Center Z (tucked immediately behind cylinder's right shoulder)
 };
 
 export const BELT_PRESETS = {
@@ -188,14 +188,14 @@ export const CAMERA_PRESETS = {
   ginza4: {
     id: 'ginza4',
     label: '銀座四丁目交差点 見上げ',
-    pos: [22, 11, 34],
-    target: [0, 26, 0],
+    pos: [12, 11, 38],
+    target: [1.5, 25, 0],
   },
   wakoAerial: {
     id: 'wakoAerial',
     label: '和光時計塔側 俯瞰',
-    pos: [32, 38, 30],
-    target: [0, 25, 0],
+    pos: [24, 38, 34],
+    target: [1.5, 24, 0],
   },
   neonClose: {
     id: 'neonClose',
@@ -206,19 +206,19 @@ export const CAMERA_PRESETS = {
   glassClose: {
     id: 'glassClose',
     label: 'ガラス円筒・光天井・スカイクロック',
-    pos: [14, 15, 19],
-    target: [0, 15, 0],
+    pos: [16, 14, 18],
+    target: [2.5, 13, 0],
   },
   entranceClose: {
     id: 'entranceClose',
-    label: '1F〜3F エントランス・コイコリン・展示車',
-    pos: [13, 5.2, 16],
-    target: [0, 4.5, 0],
+    label: '1F〜3F エントランス・翼壁・コイコリン',
+    pos: [14, 6.2, 18],
+    target: [1.5, 5.0, 0],
   },
   rearClock: {
     id: 'rearClock',
-    label: '背面リコー時計棟 側',
-    pos: [-24, 24, 24],
-    target: [-2, 20, -3],
+    label: '右背面リコー時計棟・スカイクロック側',
+    pos: [24, 24, 20],
+    target: [5.5, 21, -2],
   },
 };

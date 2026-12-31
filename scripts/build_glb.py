@@ -393,7 +393,6 @@ def build_san_ai_glb(out_path):
     m_diamond = b.add_material("MitsubishiThreeDiamond", [1.0, 0.48, 0.10, 1.0], metallic=0.30, roughness=0.44,
                                emissive=[1.0, 0.45, 0.08])
     m_rear_stone = b.add_material("RearWingStone", [0.60, 0.58, 0.54, 1.0], metallic=0.05, roughness=0.84)
-    m_podium = b.add_material("PodiumDarkStone", [0.21, 0.22, 0.24, 1.0], metallic=0.16, roughness=0.68)
     m_car_body = b.add_material("ShowroomCarBody", [0.78, 0.80, 0.78, 1.0], metallic=0.55, roughness=0.30)
 
     floor_y = [0.0, 4.2, 7.7, 11.1, 14.4, 17.7, 21.0, 24.3, 27.6, 31.0]
@@ -408,12 +407,10 @@ def build_san_ai_glb(out_path):
         b.add_ring_disk(m_luminous, yt - 0.22, 2.42, 6.64, segs=48)
         b.add_torus(m_stainless, yb + (yt - yb) * 0.52, 7.12, 0.030, major_segs=48, tube_segs=6)
 
-        # Radial ceiling ribs (12 per floor for lightweight GLB fidelity)
         for i in range(12):
             a = (i / 12.0) * math.pi * 2.0
             b.add_box(m_stainless, (math.sin(a) * 4.5, yt - 0.27, math.cos(a) * 4.5), (0.045, 0.11, 4.1), rot_y=a)
 
-        # Curved inner stairs linking 4F-5F, 6F-7F, 8F-9F
         if f in (3, 5, 7):
             sa = -0.42 * math.pi if f == 3 else (0.12 * math.pi if f == 5 else -0.22 * math.pi)
             for s in range(12):
@@ -422,10 +419,8 @@ def build_san_ai_glb(out_path):
                 b.add_box(m_concrete, (math.sin(ang) * 3.25, yb + 0.34 + fr * (yt - yb), math.cos(ang) * 3.25),
                           (0.95, 0.08, 0.32), rot_y=ang + math.pi / 2)
 
-    # 1F & 2F Vintage Showroom Car Silhouettes
     b.add_box(m_car_body, (3.2, 0.98, 3.6), (1.48, 0.60, 3.80), rot_y=0.65)
     b.add_box(m_car_body, (-2.9, 5.18, 3.8), (1.48, 0.60, 3.80), rot_y=-0.55)
-
     b.add_cylinder(m_spandrel, (0.0, 30.85, 0.0), 7.16, 0.45, segs=48)
 
     # 24 Compound T-Fin Stainless Mullions & Curved Glass Curtain Wall
@@ -440,16 +435,16 @@ def build_san_ai_glb(out_path):
     b.add_box(m_stainless, (-1.55, 1.38, 7.20), (0.14, 2.75, 0.35))
     b.add_box(m_stainless, (1.55, 1.38, 7.20), (0.14, 2.75, 0.35))
 
-    # 3F-4F Sky Clock Ring
-    ca = math.pi * 0.25
-    b.add_cylinder(m_stainless, (math.sin(ca) * 7.36, 11.28, math.cos(ca) * 7.36), 0.96, 0.12, segs=24, open_ended=True)
+    # Left & Right 3-Story Architectural Wing Walls (tangent to cylinder outer edge, zero interior intrusion)
+    b.add_box(m_rear_stone, (9.185, 5.55, 0.65), (4.33, 11.1, 0.85))
+    b.add_box(m_rear_stone, (-9.21, 5.55, -0.55), (4.38, 11.1, 0.85))
+    b.add_cylinder(m_stainless, (9.05, 12.18, 0.68), 0.96, 0.12, segs=24, open_ended=True)
 
-    # Flanking Nagare Relief Walls, Koi-korin Plinths & Rear Ricoh Watch Wing
-    for fa in (-math.pi * 0.58, math.pi * 0.58):
-        b.add_box(m_podium, (math.sin(fa) * 8.15, 3.85, math.cos(fa) * 8.15), (4.8, 7.7, 1.45), rot_y=fa + math.pi / 2)
-    b.add_box(m_rear_stone, (-5.8, 14.2, -8.6), (9.2, 28.4, 7.8))
-    b.add_box(m_spandrel, (-5.8, 28.65, -8.6), (9.42, 0.55, 8.02))
-    b.add_box(m_dark, (-6.6, 29.5, -9.2), (4.4, 2.1, 3.8))
+    # Rear-Right Ricoh Watch Clock Slab (+X / -Z, tangent at x=6.75, z=-2.2 => r=7.10m, zero intrusion!)
+    b.add_box(m_rear_stone, (9.05, 15.6, -6.0), (4.6, 31.2, 7.6))
+    # 3D Ricoh Watch clock hands centered on +Z face (x = 9.05, y = 26.2, z = -2.12)
+    b.add_box(m_dark, (9.05, 26.52, -2.12), (0.11, 0.78, 0.08))
+    b.add_box(m_dark, (9.05, 26.68, -2.08), (0.07, 1.12, 0.08), rot_z=-0.52)
 
     # 2. Recessed Fluted San-ai Dark Collar + 3D Cursive Neon Logo + Belt
     b.add_cylinder(m_dark, (0.0, 32.1, 0.0), 6.85, 2.2, segs=64)
@@ -495,13 +490,19 @@ def build_san_ai_glb(out_path):
         a = k * (2.0 * math.pi / 3.0)
         b.add_curved_three_diamond(m_diamond, a, 7.56, 43.75, length=3.38, half_w=1.12, depth=0.34)
 
-    b.add_cylinder(m_spandrel, (0.0, 47.88, 0.0), 7.54, 0.24, segs=64)
-    b.add_cylinder(m_dark, (0.0, 48.68, 0.0), 2.6, 1.35, segs=24)
-    b.add_torus(m_stainless, 48.52, 7.04, 0.032, major_segs=48, tube_segs=6)
-    b.add_torus(m_stainless, 49.02, 7.04, 0.032, major_segs=48, tube_segs=6)
+    # 24-Spoke Radial Roof Truss Deck + Central Hub Ring (matching schematic!)
+    b.add_cylinder(m_dark, (0.0, 47.65, 0.0), 7.06, 0.22, segs=64)
+    b.add_torus(m_lattice, 47.92, 7.38, 0.14, major_segs=72, tube_segs=8)
+    b.add_torus(m_lattice, 47.94, 2.15, 0.16, major_segs=36, tube_segs=8)
+    for i in range(24):
+        a = (i / 24.0) * math.pi * 2.0
+        b.add_box(m_lattice, (math.sin(a) * 4.76, 47.90, math.cos(a) * 4.76), (0.16, 0.28, 5.23), rot_y=a)
+
+    b.add_torus(m_stainless, 48.50, 7.24, 0.032, major_segs=48, tube_segs=6)
+    b.add_torus(m_stainless, 49.00, 7.24, 0.032, major_segs=48, tube_segs=6)
     for i in range(6):
         a = (i / 6.0) * math.pi * 2.0 + math.pi / 6.0
-        b.add_box(m_spandrel, (math.sin(a) * 6.71, 48.58, math.cos(a) * 6.71), (0.28, 1.15, 0.28), rot_y=a)
+        b.add_box(m_spandrel, (math.sin(a) * 6.81, 48.52, math.cos(a) * 6.81), (0.24, 1.05, 0.24), rot_y=a)
     b.add_cylinder(m_stainless, (0.0, 49.3, 0.0), 0.07, 2.6, segs=12)
 
     size_bytes, vert_count = b.write_glb(out_path)
