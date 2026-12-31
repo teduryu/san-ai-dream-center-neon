@@ -496,89 +496,113 @@ export function buildMainBuilding(materials) {
   entranceGroup.add(entHeader, entJambL, entJambR, doorHandleL, doorHandleR);
   root.add(entranceGroup);
 
-  // 4. Sleek 1F-3F Architectural Wing Walls (翼壁・高さ11.1m) + Triangular Canopy Fins + Nagare Relief + Koi-korin
-  // Matched directly to the schematic (image_6b26b8.png), Photo 2, and Photo 3!
+  // 4. "4"-Shaped Site Base Plinth (敷地図準拠) & Symmetrical Rocket-Fin 1F-3F Wing Walls (翼壁・±35.5°)
+  // Grounded in the "4"-shaped site plan (image_6ac47a.jpg), dead-on night view (image_6ac159.png),
+  // 1963 opening night (image_6abdf9.jpg), and 1964 Wako aerial (image_6abd5a.jpg).
   const wingH = DIM.FLOOR_Y[3]; // 11.1 m (top of 3F)
+  const wingLen = DIM.WING_LENGTH;
+  const wingThk = DIM.WING_THICKNESS;
+  const wingAng = DIM.WING_ANGLE; // 0.62 rad (35.5 deg swept back along Chuo-dori & Harumi-dori)
 
-  // Right Wing Wall (+X side, tangent to cylinder outer edge x = +7.02 .. +11.35 m, zero glass intrusion)
-  const rightWing = new THREE.Group();
-  const rWall = new THREE.Mesh(new THREE.BoxGeometry(4.33, wingH, 0.85), materials.rearStone);
-  rWall.position.set(9.185, wingH / 2, 0.65);
-  rWall.castShadow = true;
-  rWall.receiveShadow = true;
-  rightWing.add(rWall);
+  // Architectural "4"-shaped site plinth (y = 0 .. 0.14 m) tying cylinder, rocket wings & staircase tower
+  const siteShape = new THREE.Shape();
+  siteShape.moveTo(-4.6, 7.6);    // Front-left corner (chamfered Ginza 4-chome intersection face)
+  siteShape.lineTo(4.6, 7.6);     // Front-right corner
+  siteShape.lineTo(12.0, -2.6);   // Outer tip of right wing (Harumi-dori side)
+  siteShape.lineTo(11.9, -10.8);  // Rear-right tail of "4" (staircase tower footprint)
+  siteShape.lineTo(5.8, -10.8);
+  siteShape.lineTo(2.4, -8.2);
+  siteShape.lineTo(-11.8, -2.4);  // Outer tip of left wing (Chuo-dori side)
+  siteShape.closePath();
+  const siteGeo = new THREE.ExtrudeGeometry(siteShape, { depth: 0.14, bevelEnabled: false });
+  siteGeo.rotateX(Math.PI / 2);
+  const sitePlinth = new THREE.Mesh(siteGeo, materials.podiumStone);
+  sitePlinth.position.y = 0.14;
+  sitePlinth.receiveShadow = true;
+  root.add(sitePlinth);
 
-  const rCoping = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.18, 0.98), materials.stainless);
-  rCoping.position.set(9.185, wingH + 0.06, 0.65);
-  rightWing.add(rCoping);
+  // Anchor points on cylinder outer perimeter (theta = ±82 deg from +Z => exact r = 7.10 m tangency)
+  const anchorTheta = (82 * Math.PI) / 180;
+  const anchorX = Math.sin(anchorTheta) * DIM.CYL_RADIUS; // +7.03 m
+  const anchorZ = Math.cos(anchorTheta) * DIM.CYL_RADIUS; // +0.99 m
 
-  // Crisp triangular cantilevered canopy fin at 2F-3F junction (y = 7.7 m, matching schematic!)
-  const rCanopy = createTriangularCanopy(3.25, 2.35, 0.42, materials.rearStone);
-  rCanopy.position.set(7.02, DIM.FLOOR_Y[2] + 0.35, 1.05);
-  rCanopy.castShadow = true;
-  rightWing.add(rCanopy);
+  // Helper to build one swept-back 3F Rocket-Fin Wing Wall (dir = +1 for Right/Harumi-dori, -1 for Left/Chuo-dori)
+  function buildRocketWing(dir) {
+    const wg = new THREE.Group();
+    wg.position.set(dir * anchorX, 0, anchorZ);
+    wg.rotation.y = dir * wingAng; // Sweeps outward & backward at 35.5 deg (zero cylinder intrusion!)
 
-  // Masayuki Nagare chiseled stone relief panel on lower front face of right wing
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 4; col++) {
-      const protrude = ((row + col) % 2 === 0) ? 0.12 : 0.05;
-      const block = new THREE.Mesh(
-        new THREE.BoxGeometry(0.76, 0.72, protrude),
-        materials.nagareReliefStone
-      );
-      block.position.set(7.75 + col * 0.80, 0.65 + row * 0.78, 1.08 + protrude * 0.5);
-      rightWing.add(block);
+    // Main 3-story architectural stone wing wall (local x: 0 .. dir * wingLen)
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(wingLen, wingH, wingThk), materials.rearStone);
+    wall.position.set(dir * (wingLen * 0.5), wingH / 2, -wingThk * 0.5);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    wg.add(wall);
+
+    // Top stainless coping along the 3F parapet
+    const coping = new THREE.Mesh(
+      new THREE.BoxGeometry(wingLen + 0.14, 0.18, wingThk + 0.14),
+      materials.stainless
+    );
+    coping.position.set(dir * (wingLen * 0.5), wingH + 0.06, -wingThk * 0.5);
+    wg.add(coping);
+
+    // Illuminated 2F-3F vertical glass/display bay accents along the wing facade (matching image_6ac159.png!)
+    const wingGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xf7f2e4,
+      emissive: new THREE.Color(0xffe0a8),
+      emissiveIntensity: 0.72,
+      roughness: 0.35,
+    });
+    for (let bay = 0; bay < 3; bay++) {
+      const bx = dir * (1.25 + bay * 1.45);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.35, 0.06), wingGlowMat);
+      panel.position.set(bx, DIM.FLOOR_Y[2] + 1.55, 0.03);
+      wg.add(panel);
     }
+
+    // Bold triangular cantilevered canopy fin at 2F-3F junction (y = 7.7 m, tapering to outer tip!)
+    const canopy = createTriangularCanopy(dir * (wingLen * 0.92), 2.55, 0.42, materials.rearStone);
+    canopy.position.set(0, DIM.FLOOR_Y[2] + 0.36, 0.0);
+    canopy.castShadow = true;
+    wg.add(canopy);
+
+    // Vertical stainless flagpole at outer top tip of the wing wall (clearly visible in image_6ac159.png!)
+    const poleH = 4.2;
+    const flagpole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.048, poleH, 8),
+      materials.stainless
+    );
+    flagpole.position.set(dir * (wingLen - 0.35), wingH + poleH / 2, -wingThk * 0.5);
+    wg.add(flagpole);
+
+    // Masayuki Nagare chiseled stone relief wall along the 1F-2F lower front face
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 5; col++) {
+        const protrude = ((row + col) % 2 === 0) ? 0.13 : 0.05;
+        const block = new THREE.Mesh(
+          new THREE.BoxGeometry(0.76, 0.74, protrude),
+          materials.nagareReliefStone
+        );
+        block.position.set(dir * (0.85 + col * 0.82), 0.65 + row * 0.80, protrude * 0.5);
+        wg.add(block);
+      }
+    }
+
+    // Koi-korin stone cat sculpture ("ごろべえ" right, "のんき" left) on granite plinth at street level
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.78), materials.podiumStone);
+    plinth.position.set(dir * 2.15, 0.46, 0.78);
+    const cat = createKoiKorinSculpture(materials);
+    cat.position.set(dir * 2.15, 0.92, 0.78);
+    cat.rotation.y = -dir * 0.25;
+    wg.add(plinth, cat);
+
+    return wg;
   }
 
-  // Right Koi-korin ("ごろべえ") on granite plinth right in front of the Nagare relief wall
-  const rPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.78), materials.podiumStone);
-  rPlinth.position.set(9.05, 0.46, 1.72);
-  const rCat = createKoiKorinSculpture(materials);
-  rCat.position.set(9.05, 0.92, 1.72);
-  rCat.rotation.y = -0.25;
-  rightWing.add(rPlinth, rCat);
-  root.add(rightWing);
-
-  // Left Wing Wall (-X side, tangent to cylinder outer edge x = -11.40 .. -7.02 m, zero glass intrusion)
-  const leftWing = new THREE.Group();
-  const lWall = new THREE.Mesh(new THREE.BoxGeometry(4.38, wingH, 0.85), materials.rearStone);
-  lWall.position.set(-9.21, wingH / 2, -0.55);
-  lWall.castShadow = true;
-  lWall.receiveShadow = true;
-  leftWing.add(lWall);
-
-  const lCoping = new THREE.Mesh(new THREE.BoxGeometry(4.50, 0.18, 0.98), materials.stainless);
-  lCoping.position.set(-9.21, wingH + 0.06, -0.55);
-  leftWing.add(lCoping);
-
-  // Matching triangular cantilevered canopy fin on left wing (y = 7.7 m)
-  const lCanopy = createTriangularCanopy(-3.25, 2.35, 0.42, materials.rearStone);
-  lCanopy.position.set(-7.02, DIM.FLOOR_Y[2] + 0.35, -0.15);
-  lCanopy.castShadow = true;
-  leftWing.add(lCanopy);
-
-  // Nagare stone relief on lower front face of left wing
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 4; col++) {
-      const protrude = ((row + col) % 2 === 0) ? 0.12 : 0.05;
-      const block = new THREE.Mesh(
-        new THREE.BoxGeometry(0.76, 0.72, protrude),
-        materials.nagareReliefStone
-      );
-      block.position.set(-10.15 + col * 0.80, 0.65 + row * 0.78, -0.12 + protrude * 0.5);
-      leftWing.add(block);
-    }
-  }
-
-  // Left Koi-korin ("のんき") on granite plinth at base of left wing
-  const lPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.78), materials.podiumStone);
-  lPlinth.position.set(-9.05, 0.46, 0.52);
-  const lCat = createKoiKorinSculpture(materials);
-  lCat.position.set(-9.05, 0.92, 0.52);
-  lCat.rotation.y = 0.25;
-  leftWing.add(lPlinth, lCat);
-  root.add(leftWing);
+  const rightWing = buildRocketWing(1);
+  const leftWing = buildRocketWing(-1);
+  root.add(rightWing, leftWing);
 
   // Ground-level stainless perimeter bollards flanking the front entrance plaza
   const bollardGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.78, 10);
@@ -591,12 +615,11 @@ export function buildMainBuilding(materials) {
   }
 
   // 5. 3F-4F Sky Clock (リコー時計 スカイクロック)
-  // Perched upright on top of the Right Wing Wall right beside the 3F-4F cylinder shoulder (Photos 2 & 3!)
+  // Mounted upright ON TOP of the angled Right Wing Wall (automatically rotated +35.5 deg toward Harumi-dori & Wako!)
+  // Matches both 1963 opening night (image_6abdf9.jpg) and 1964 Wako aerial (image_6abd5a.jpg).
   const skyClockGroup = new THREE.Group();
-  skyClockGroup.position.set(9.05, wingH + 1.08, 0.68);
-  skyClockGroup.rotation.y = 0.0; // Facing directly forward (+Z) toward Ginza 4-chome intersection
+  skyClockGroup.position.set(2.05, wingH + 1.06, -wingThk * 0.5);
 
-  // Vertical mounting pedestal post onto the top coping of the right wing wall
   const clockPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.24, 10), materials.stainless);
   clockPedestal.position.y = -0.98;
   skyClockGroup.add(clockPedestal);
@@ -637,12 +660,14 @@ export function buildMainBuilding(materials) {
   hub.rotation.x = Math.PI / 2;
   hub.position.z = 0.055;
   skyClockGroup.add(hub);
-  root.add(skyClockGroup);
+  rightWing.add(skyClockGroup);
 
-  // 6. Rear-Right Utility / Ricoh Watch Clock Slab (+X / -Z, flush behind cylinder's right shoulder)
-  // Matches image_6b26b8.png, Photo 1, and Photo 2: sleek tall ashlar stone slab with recessed roof parapet
+  // 6. Rear-Right Staircase Tower / Ricoh Watch Clock Slab ("発射台のような階段室", +X / -Z, +15 deg)
+  // Forms the narrow rear-right stem of the "4"-shaped site, flush behind the right wing wall
+  // (closest corner r = 7.33 m > 7.10 m => zero glass intrusion!).
   const rearWing = new THREE.Group();
   rearWing.position.set(DIM.REAR_WING_OFFSET_X, 0, DIM.REAR_WING_OFFSET_Z);
+  rearWing.rotation.y = DIM.REAR_WING_ROT_Y;
 
   const rearBody = new THREE.Mesh(
     new THREE.BoxGeometry(DIM.REAR_WING_WIDTH, DIM.REAR_WING_HEIGHT, DIM.REAR_WING_DEPTH),
@@ -653,7 +678,7 @@ export function buildMainBuilding(materials) {
   rearBody.receiveShadow = true;
   rearWing.add(rearBody);
 
-  // Recessed rooftop parapet walls (matching the rectangular roof trough in image_6b26b8.png!)
+  // Recessed rooftop parapet trough (matching image_6b26b8.png!)
   const pH = 0.85;
   const pT = 0.42;
   const pY = DIM.REAR_WING_HEIGHT + pH / 2;
@@ -672,18 +697,7 @@ export function buildMainBuilding(materials) {
   pFloor.position.y = DIM.REAR_WING_HEIGHT + 0.06;
   rearWing.add(pFront, pBack, pLeft, pRight, pFloor);
 
-  // Subtle horizontal stone architectural reveals on sides & back
-  for (let y = 4.2; y < DIM.REAR_WING_HEIGHT - 8.5; y += 3.3) {
-    const band = new THREE.Mesh(
-      new THREE.BoxGeometry(DIM.REAR_WING_WIDTH + 0.06, 0.12, DIM.REAR_WING_DEPTH + 0.06),
-      materials.darkMetal
-    );
-    band.position.y = y;
-    rearWing.add(band);
-  }
-
-  // Iconic "RICOH WATCH" circular wall clock high on the exposed +Z front face (8F-9F height)
-  // Centered on the exposed +Z face (local x = 0.0 -> world x = +9.05, cleanly clear of r=7.10 cylinder!)
+  // Direct-mounted "RICOH WATCH" letters & 3D metallic hands high on the +Z ashlar stone facade
   const ricohClockTex = createRicohClockTexture();
   const ricohClockMat = new THREE.MeshStandardMaterial({
     map: ricohClockTex,
@@ -691,29 +705,28 @@ export function buildMainBuilding(materials) {
     roughness: 0.45,
     emissive: new THREE.Color(0xfff0d0),
     emissiveMap: ricohClockTex,
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.25,
   });
-  const clockLocalX = 0.0;
-  const clockY = 26.2;
-  const clockZ = DIM.REAR_WING_DEPTH / 2 + 0.06;
-  const ricohClockPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 3.05), ricohClockMat);
+  const clockLocalX = 0.10;
+  const clockY = 26.3;
+  const clockZ = DIM.REAR_WING_DEPTH / 2 + 0.05;
+  const ricohClockPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.35, 3.35), ricohClockMat);
   ricohClockPlane.position.set(clockLocalX, clockY, clockZ);
   rearWing.add(ricohClockPlane);
 
-  // 3D Metallic Hands on the Ricoh Watch Wall Clock (matching image_6b26b8.png & Photo 1/2!)
   const rwHourPivot = new THREE.Group();
   rwHourPivot.position.set(clockLocalX, clockY, clockZ + 0.05);
-  const rwHourHand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.78, 0.07), materials.darkMetal);
-  rwHourHand.position.y = 0.32;
+  const rwHourHand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.84, 0.07), materials.darkMetal);
+  rwHourHand.position.y = 0.34;
   rwHourPivot.add(rwHourHand);
 
   const rwMinPivot = new THREE.Group();
   rwMinPivot.position.set(clockLocalX, clockY, clockZ + 0.09);
-  const rwMinHand = new THREE.Mesh(new THREE.BoxGeometry(0.068, 1.12, 0.07), materials.darkMetal);
-  rwMinHand.position.y = 0.48;
+  const rwMinHand = new THREE.Mesh(new THREE.BoxGeometry(0.072, 1.22, 0.07), materials.darkMetal);
+  rwMinHand.position.y = 0.52;
   rwMinPivot.add(rwMinHand);
 
-  const rwHub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 16), materials.stainless);
+  const rwHub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.12, 16), materials.stainless);
   rwHub.rotation.x = Math.PI / 2;
   rwHub.position.set(clockLocalX, clockY, clockZ + 0.07);
   rearWing.add(rwHourPivot, rwMinPivot, rwHub);

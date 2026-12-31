@@ -230,10 +230,13 @@ export function buildNeonTower(materials) {
     root.add(spoke);
   }
 
-  // Central cross-beam inside hub ring (matching schematic!)
-  const hubCross = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 0.22), materials.latticeAluminum);
-  hubCross.position.y = DIM.TOWER_CROWN_TOP - 0.08;
-  root.add(hubCross);
+  // Central X-shaped diagonal cross-brace inside hub ring (matching architectural plan & schematic!)
+  for (const ang of [Math.PI / 4, -Math.PI / 4]) {
+    const hubCross = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 0.22), materials.latticeAluminum);
+    hubCross.position.y = DIM.TOWER_CROWN_TOP - 0.08;
+    hubCross.rotation.y = ang;
+    root.add(hubCross);
+  }
 
   // Perimeter maintenance railing posts & double rails
   for (const railY of [DIM.TOWER_CROWN_TOP + 0.50, DIM.TOWER_CROWN_TOP + 1.00]) {

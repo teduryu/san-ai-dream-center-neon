@@ -59,12 +59,18 @@ export const DIM = {
   DIAMOND_HALF_W: 1.12,        // Half-width of each rhombus (true 60/120 deg proportion)
   DIAMOND_DEPTH: 0.34,
 
-  // Rear-Right Ricoh Watch Clock Slab (tangent to cylinder's +X / -Z shoulder, zero interior intrusion)
-  REAR_WING_WIDTH: 4.6,        // X span: +6.75 m .. +11.35 m (tangent at z=-2.2m: sqrt(6.75^2+2.2^2)=7.10m)
-  REAR_WING_DEPTH: 7.6,        // Z span: -9.8 m .. -2.2 m (front clock face at z = -2.2 m)
+  // Symmetrical Rocket-Fin 3F Wing Walls ("4"-shaped site corner: ±35.5 deg along Chuo-dori & Harumi-dori)
+  WING_ANGLE: 0.62,            // 35.5 deg swept-back angle from X-axis (rocket-fin silhouette)
+  WING_LENGTH: 5.6,            // Outward projection along street frontage from cylinder tangent
+  WING_THICKNESS: 0.78,
+
+  // Rear-Right Staircase Tower / Ricoh Watch Clock Slab ("発射台のような階段室", +X / -Z, rotated +15 deg)
+  REAR_WING_WIDTH: 4.9,        // Front clock face width
+  REAR_WING_DEPTH: 7.8,        // Tail depth extending back-right (stem of the "4"-shaped site)
   REAR_WING_HEIGHT: 31.2,      // Rises flush to 9F eaves / San-ai collar line
-  REAR_WING_OFFSET_X: 9.05,    // Center X (+X = right side facing Ginza 4-chome)
-  REAR_WING_OFFSET_Z: -6.0,    // Center Z (tucked immediately behind cylinder's right shoulder)
+  REAR_WING_OFFSET_X: 8.45,    // Center X (closest corner r = 7.33 m > 7.10 m, zero glass intrusion)
+  REAR_WING_OFFSET_Z: -6.25,   // Center Z (tucked tightly behind cylinder's right shoulder)
+  REAR_WING_ROT_Y: 0.26,       // +15 deg angled toward Ginza 4-chome / Harumi-dori
 };
 
 export const BELT_PRESETS = {
