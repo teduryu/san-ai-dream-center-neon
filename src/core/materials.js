@@ -28,36 +28,44 @@ export function createMaterials() {
     roughness: 0.30,
   });
 
+  // 24-bay curved tempered glass with subtle silicone seam map + physical Schlick Fresnel (F-07)
+  const glassSeamTex = createGlassSeamTexture(18, 9);
   const glassCurtain = new THREE.MeshPhysicalMaterial({
-    color: 0xb8d0e8,
-    metalness: 0.08,
-    roughness: 0.16,
+    color: 0xb8d2ea,
+    map: glassSeamTex.colorMap,
+    roughnessMap: glassSeamTex.roughnessMap,
+    metalness: 0.06,
+    roughness: 0.12,
+    ior: 1.52,
+    reflectivity: 0.85,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.08,
     transparent: true,
-    opacity: 0.22,
-    reflectivity: 0.45,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.18,
-    envMapIntensity: 0.55,
+    opacity: 0.20,
+    envMapIntensity: 1.15,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
+  attachCurvedGlassFresnel(glassCurtain, 0.20, 0.52, 0.22);
 
-  // Shinko Glass of Toyama fire-code curved wire-reinforced glass (rear bays)
+  // Shinko Glass of Toyama fire-code curved wire-reinforced glass (250 rear panes, F-07)
   const wireTex = createWireGlassTexture();
   const wireGlassCurtain = new THREE.MeshPhysicalMaterial({
-    color: 0xaec4d8,
+    color: 0xaec6dc,
     map: wireTex,
     metalness: 0.10,
-    roughness: 0.22,
+    roughness: 0.18,
+    ior: 1.52,
+    reflectivity: 0.72,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.14,
     transparent: true,
-    opacity: 0.32,
-    reflectivity: 0.40,
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.24,
-    envMapIntensity: 0.45,
+    opacity: 0.30,
+    envMapIntensity: 0.95,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
+  attachCurvedGlassFresnel(wireGlassCurtain, 0.30, 0.58, 0.16);
 
   const concreteFloor = new THREE.MeshStandardMaterial({
     color: 0xc9c3b8,
@@ -275,36 +283,208 @@ function createStoneAshlarTexture() {
   return tex;
 }
 
-// Diamond wire-reinforced glass texture (Shinko Glass of Toyama fire-code panels)
-function createWireGlassTexture() {
+// Injects physical Schlick Fresnel opacity & grazing-angle Ginza rim reflection
+// (clamped below HDR bloom threshold so glass never blows out on zoom/angle changes)
+function attachCurvedGlassFresnel(mat, baseOpacity, grazingOpacity, rimStrength) {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      vec3 fViewDir = normalize(vViewPosition);
+      float fNdotV = abs(dot(normalize(normal), fViewDir));
+      float fSchlick = pow(1.0 - clamp(fNdotV, 0.0, 1.0), 3.6);
+      diffuseColor.a = clamp(mix(${baseOpacity.toFixed(3)}, ${grazingOpacity.toFixed(3)}, fSchlick), 0.14, 0.72);
+      outgoingLight += vec3(0.72, 0.84, 0.98) * (fSchlick * ${rimStrength.toFixed(3)});
+      #include <opaque_fragment>
+      `
+    );
+  };
+  mat.customProgramCacheKey = () => `curved_glass_fresnel_${baseOpacity}_${grazingOpacity}_${rimStrength}`;
+}
+
+// 24-bay curved glass panel edge silicone sealant & subtle pane variation map
+function createGlassSeamTexture(bayCols, floorRows) {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = 'rgba(180, 205, 225, 0.35)';
+
+  // Subtle vertical reflection gradient per pane + faint silicone joint borders
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0.0, '#d8e8f6');
+  grad.addColorStop(0.5, '#c2d8ec');
+  grad.addColorStop(1.0, '#d2e4f4');
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
-  ctx.strokeStyle = 'rgba(45, 55, 65, 0.42)';
-  ctx.lineWidth = 1.5;
+  // Thin dark silicone perimeter sealant + mid-floor horizontal joint
+  ctx.strokeStyle = 'rgba(22, 28, 36, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 252, 252);
+  ctx.strokeStyle = 'rgba(28, 36, 46, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 123);
+  ctx.lineTo(256, 123);
+  ctx.stroke();
+
+  const colorMap = new THREE.CanvasTexture(c);
+  colorMap.wrapS = THREE.RepeatWrapping;
+  colorMap.wrapT = THREE.RepeatWrapping;
+  colorMap.repeat.set(bayCols, floorRows);
+  colorMap.anisotropy = 4;
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+
+  // Matching roughness map: ultra-smooth glass center, matte silicone seams
+  const rC = document.createElement('canvas');
+  rC.width = 256;
+  rC.height = 256;
+  const rCtx = rC.getContext('2d');
+  rCtx.fillStyle = '#1d1d1d'; // ~0.11 roughness across glass pane
+  rCtx.fillRect(0, 0, 256, 256);
+  rCtx.strokeStyle = '#d4d4d4'; // ~0.83 roughness on silicone gasket seam
+  rCtx.lineWidth = 6;
+  rCtx.strokeRect(2, 2, 252, 252);
+  rCtx.lineWidth = 3;
+  rCtx.beginPath();
+  rCtx.moveTo(0, 123);
+  rCtx.lineTo(256, 123);
+  rCtx.stroke();
+
+  const roughnessMap = new THREE.CanvasTexture(rC);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(bayCols, floorRows);
+
+  return { colorMap, roughnessMap };
+}
+
+// High-res diamond wire-reinforced glass texture (Shinko Glass of Toyama fire-code panels)
+function createWireGlassTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgba(182, 208, 230, 0.42)';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle silicone pane border
+  ctx.strokeStyle = 'rgba(20, 26, 34, 0.60)';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(2, 2, 508, 508);
+
+  // Fine diamond-mesh stainless wire (crisply legible on close-up)
+  ctx.strokeStyle = 'rgba(34, 42, 52, 0.62)';
+  ctx.lineWidth = 1.6;
   const step = 32;
-  for (let i = -256; i <= 512; i += step) {
+  for (let i = -512; i <= 1024; i += step) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
-    ctx.lineTo(i + 256, 256);
+    ctx.lineTo(i + 512, 512);
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.moveTo(i, 256);
-    ctx.lineTo(i + 256, 0);
+    ctx.moveTo(i, 512);
+    ctx.lineTo(i + 512, 0);
     ctx.stroke();
+  }
+  // Tiny bright metallic specular dots at wire intersections
+  ctx.fillStyle = 'rgba(215, 226, 238, 0.45)';
+  for (let y = 0; y <= 512; y += step / 2) {
+    const xOff = ((y / (step / 2)) % 2) * (step / 2);
+    for (let x = xOff; x <= 512; x += step) {
+      ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 18);
+  tex.repeat.set(6, 9);
+  tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+// Procedural asphalt aggregate + damp reflection roughness + bump maps for Ginza 4-chome (F-08)
+export function createAsphaltTextures() {
+  const size = 512;
+  const colC = document.createElement('canvas');
+  colC.width = size;
+  colC.height = size;
+  const colCtx = colC.getContext('2d');
+
+  const rghC = document.createElement('canvas');
+  rghC.width = size;
+  rghC.height = size;
+  const rghCtx = rghC.getContext('2d');
+
+  const bmpC = document.createElement('canvas');
+  bmpC.width = size;
+  bmpC.height = size;
+  const bmpCtx = bmpC.getContext('2d');
+
+  colCtx.fillStyle = '#262930';
+  colCtx.fillRect(0, 0, size, size);
+  rghCtx.fillStyle = '#9c9c9c'; // base roughness ~0.61
+  rghCtx.fillRect(0, 0, size, size);
+  bmpCtx.fillStyle = '#808080';
+  bmpCtx.fillRect(0, 0, size, size);
+
+  // Subtle low-frequency damp sheen patches / tire-polished reflection bands
+  for (let i = 0; i < 48; i++) {
+    const px = ((i * 137) % size);
+    const py = ((i * 211) % size);
+    const rx = 28 + (i % 5) * 22;
+    const ry = 20 + (i % 7) * 16;
+    const grad = rghCtx.createRadialGradient(px, py, 2, px, py, Math.max(rx, ry));
+    const lowR = i % 3 === 0 ? 'rgba(42, 42, 42, 0.55)' : 'rgba(185, 185, 185, 0.30)';
+    grad.addColorStop(0, lowR);
+    grad.addColorStop(1, 'rgba(156, 156, 156, 0.0)');
+    rghCtx.fillStyle = grad;
+    rghCtx.beginPath();
+    rghCtx.ellipse(px, py, rx, ry, (i % 6) * 0.5, 0, Math.PI * 2);
+    rghCtx.fill();
+  }
+
+  // Deterministic fine mineral aggregate grain (no Math.random flicker across reloads)
+  let seed = 19630113;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 9500; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const sz = 1 + rand() * 1.8;
+    const v = Math.floor(24 + rand() * 42);
+    colCtx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+    colCtx.fillRect(x, y, sz, sz);
+
+    const bv = Math.floor(70 + rand() * 115);
+    bmpCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bmpCtx.fillRect(x, y, sz, sz);
+  }
+
+  const map = new THREE.CanvasTexture(colC);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(22, 22);
+  map.anisotropy = 8;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const roughnessMap = new THREE.CanvasTexture(rghC);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(16, 16);
+  roughnessMap.anisotropy = 4;
+
+  const bumpMap = new THREE.CanvasTexture(bmpC);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(22, 22);
+
+  return { map, roughnessMap, bumpMap };
 }
 
 function createPerforatedTexture() {

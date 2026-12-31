@@ -450,32 +450,35 @@ export function buildMainBuilding(materials) {
   root.add(roofSlab);
 
   // 3. 24-Bay Curved Glass Curtain Wall & Compound T-Fin Mullions
+  // 24-bay aligned curved glass (18 front tempered bays + 6 rear Shinko wired bays, F-07)
   const frontGlassGeo = new THREE.CylinderGeometry(
     DIM.CYL_GLASS_RADIUS,
     DIM.CYL_GLASS_RADIUS,
     DIM.BUILDING_HEIGHT - 0.4,
-    48,
-    1,
+    54,
+    9,
     true,
     -Math.PI * 0.75,
     Math.PI * 1.5
   );
   const frontGlass = new THREE.Mesh(frontGlassGeo, materials.glassCurtain);
   frontGlass.position.y = DIM.BUILDING_HEIGHT / 2;
+  frontGlass.renderOrder = 2;
   root.add(frontGlass);
 
   const rearGlassGeo = new THREE.CylinderGeometry(
     DIM.CYL_GLASS_RADIUS,
     DIM.CYL_GLASS_RADIUS,
     DIM.BUILDING_HEIGHT - 0.4,
-    16,
-    1,
+    18,
+    9,
     true,
     Math.PI * 0.75,
     Math.PI * 0.5
   );
   const rearGlass = new THREE.Mesh(rearGlassGeo, materials.wireGlassCurtain);
   rearGlass.position.y = DIM.BUILDING_HEIGHT / 2;
+  rearGlass.renderOrder = 2;
   root.add(rearGlass);
 
   const mCoreGeo = new THREE.BoxGeometry(0.11, DIM.BUILDING_HEIGHT, 0.16);

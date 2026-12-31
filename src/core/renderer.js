@@ -4,53 +4,129 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TIME_PRESETS } from '../constants.js';
+import { createAsphaltTextures } from './materials.js';
 
-function createEnvTexture(presetId) {
+// High-resolution 1024x512 Ginza 4-chome procedural IBL pre-filtered via PMREMGenerator (F-06)
+function createGinzaPMREMEnvMap(renderer, presetId) {
+  const W = 1024;
+  const H = 512;
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
+  c.width = W;
+  c.height = H;
   const ctx = c.getContext('2d');
 
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  // 1. Sky & urban ground bounce gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
   if (presetId === 'day') {
-    grad.addColorStop(0.0, '#4f83c4');
-    grad.addColorStop(0.45, '#c8dcef');
-    grad.addColorStop(0.55, '#a8afb8');
-    grad.addColorStop(1.0, '#5a5f66');
+    grad.addColorStop(0.0, '#3e78c2');
+    grad.addColorStop(0.36, '#9ec4e8');
+    grad.addColorStop(0.49, '#dce8f4');
+    grad.addColorStop(0.51, '#9ca4ae');
+    grad.addColorStop(1.0, '#4f555e');
   } else if (presetId === 'dusk') {
-    grad.addColorStop(0.0, '#1f1833');
-    grad.addColorStop(0.42, '#d4745c');
-    grad.addColorStop(0.55, '#593b47');
-    grad.addColorStop(1.0, '#1e1922');
+    grad.addColorStop(0.0, '#191430');
+    grad.addColorStop(0.32, '#5a3656');
+    grad.addColorStop(0.47, '#e2815d');
+    grad.addColorStop(0.52, '#4a313c');
+    grad.addColorStop(1.0, '#17141d');
   } else {
-    grad.addColorStop(0.0, '#04060d');
-    grad.addColorStop(0.45, '#121a30');
-    grad.addColorStop(0.55, '#251a1d');
-    grad.addColorStop(1.0, '#090b10');
+    grad.addColorStop(0.0, '#03050c');
+    grad.addColorStop(0.36, '#0d152a');
+    grad.addColorStop(0.49, '#231c24');
+    grad.addColorStop(0.53, '#1a151c');
+    grad.addColorStop(1.0, '#080a10');
   }
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillRect(0, 0, W, H);
 
-  // Subtle Ginza city neon reflection bokeh band near horizon for curved glass realism
-  if (presetId !== 'day') {
-    const colors = ['#ff4b2b', '#ffd27d', '#54a8ff', '#ff7b9c', '#ffffff'];
-    for (let i = 0; i < 42; i++) {
-      const x = ((i * 73) % 512);
-      const y = 112 + ((i * 29) % 44);
-      const r = 3 + (i % 5) * 2.2;
-      ctx.fillStyle = colors[i % colors.length];
-      ctx.globalAlpha = presetId === 'night' ? 0.35 : 0.22;
+  if (presetId === 'day') {
+    // Soft sun disk & atmospheric cloud streaks for crisp stainless/glass highlights
+    const sunG = ctx.createRadialGradient(220, 128, 6, 220, 128, 96);
+    sunG.addColorStop(0, 'rgba(255, 252, 240, 0.95)');
+    sunG.addColorStop(0.35, 'rgba(255, 246, 224, 0.35)');
+    sunG.addColorStop(1, 'rgba(255, 246, 224, 0.0)');
+    ctx.fillStyle = sunG;
+    ctx.fillRect(110, 20, 220, 220);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    for (let i = 0; i < 18; i++) {
+      const cx = (i * 113) % W;
+      const cy = 95 + (i % 5) * 26;
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, 65 + (i % 4) * 25, 8 + (i % 3) * 4, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+  } else {
+    // 2. 1963 Ginza 4-chome building silhouettes (Wako stone facade, Mitsukoshi, low-rise shops)
+    ctx.fillStyle = presetId === 'night' ? '#0b0e17' : '#261e2b';
+    const blocks = [
+      [40, 205, 110, 56],   // Wako clock tower block across intersection
+      [185, 215, 130, 46],  // Mitsukoshi block
+      [350, 232, 160, 29],  // 2-story Chuo-dori shops
+      [560, 226, 120, 35],  // Harumi-dori shops
+      [740, 212, 145, 49],  // Sukiyabashi direction block
+    ];
+    for (const [bx, by, bw, bh] of blocks) {
+      ctx.fillRect(bx, by, bw, bh);
+    }
+
+    // Warm shop-window & office grid strips reflected in curved glass & Nagare black mirrors
+    const alphaScale = presetId === 'night' ? 1.0 : 0.65;
+    for (let i = 0; i < 64; i++) {
+      const wx = (i * 16 + 8) % W;
+      const wy = 242 + (i % 3) * 5;
+      ctx.fillStyle = i % 5 === 0 ? `rgba(180, 220, 255, ${0.42 * alphaScale})` : `rgba(255, 214, 148, ${0.55 * alphaScale})`;
+      ctx.fillRect(wx, wy, 9, 4);
+    }
+
+    // 3. Neighboring 1963 Ginza neon landmarks (Morinaga Globe Neon along Harumi-dori + street signs)
+    const morinagaG = ctx.createRadialGradient(785, 198, 4, 785, 198, 42);
+    morinagaG.addColorStop(0, `rgba(255, 115, 70, ${0.85 * alphaScale})`);
+    morinagaG.addColorStop(0.45, `rgba(72, 168, 255, ${0.48 * alphaScale})`);
+    morinagaG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = morinagaG;
+    ctx.beginPath();
+    ctx.arc(785, 198, 42, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Vertical & clustered Ginza neon streaks + mercury streetlamps + Toden/car light streaks
+    const neonPalette = ['#ff4224', '#ffd068', '#48a8ff', '#ff6488', '#78f0b8', '#fff4dc'];
+    for (let i = 0; i < 72; i++) {
+      const nx = (i * 97 + 19) % W;
+      const ny = 186 + (i * 37) % 66;
+      const nr = 5 + (i % 6) * 3.2;
+      const col = neonPalette[i % neonPalette.length];
+      const ng = ctx.createRadialGradient(nx, ny, 0.5, nx, ny, nr);
+      ng.addColorStop(0, col);
+      ng.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.globalAlpha = (presetId === 'night' ? 0.58 : 0.34);
+      ctx.fillStyle = ng;
+      ctx.beginPath();
+      ctx.arc(nx, ny, nr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Street-level reflection band (headlights, taillights & wet street glow below horizon)
+    for (let i = 0; i < 40; i++) {
+      const sx = (i * 59 + 11) % W;
+      const sy = 266 + (i % 5) * 10;
+      ctx.globalAlpha = presetId === 'night' ? 0.32 : 0.18;
+      ctx.fillStyle = i % 3 === 0 ? '#ff3c28' : '#ffe4a8';
+      ctx.fillRect(sx, sy, 18 + (i % 4) * 8, 3);
     }
     ctx.globalAlpha = 1.0;
   }
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const rawTex = new THREE.CanvasTexture(c);
+  rawTex.mapping = THREE.EquirectangularReflectionMapping;
+  rawTex.colorSpace = THREE.SRGBColorSpace;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envRT = pmrem.fromEquirectangular(rawTex);
+  rawTex.dispose();
+  pmrem.dispose();
+  return envRT.texture;
 }
 
 export function createRendererBundle(canvas) {
@@ -78,11 +154,11 @@ export function createRendererBundle(canvas) {
     600
   );
 
-  // Prebuild environment maps for glass/stainless reflections
+  // Prebuild PMREM-filtered Ginza 4-chome environment maps for glass/stainless/mirror IBL (F-06)
   const envMaps = {
-    night: createEnvTexture('night'),
-    dusk: createEnvTexture('dusk'),
-    day: createEnvTexture('day'),
+    night: createGinzaPMREMEnvMap(renderer, 'night'),
+    dusk: createGinzaPMREMEnvMap(renderer, 'dusk'),
+    day: createGinzaPMREMEnvMap(renderer, 'day'),
   };
   scene.environment = envMaps.night;
 
@@ -122,11 +198,17 @@ export function createRendererBundle(canvas) {
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   scene.add(skyMesh);
 
-  // Architectural ground base plane
+  // Ginza 4-chome asphalt base plane with micro-roughness & damp night reflections (F-08)
+  const asphaltTex = createAsphaltTextures();
   const groundMat = new THREE.MeshStandardMaterial({
-    color: 0x161920,
-    roughness: 0.68,
-    metalness: 0.14,
+    color: 0x3a404c,
+    map: asphaltTex.map,
+    roughnessMap: asphaltTex.roughnessMap,
+    bumpMap: asphaltTex.bumpMap,
+    bumpScale: 0.035,
+    roughness: 0.72,
+    metalness: 0.12,
+    envMapIntensity: 1.35,
   });
   const ground = new THREE.Mesh(new THREE.CircleGeometry(140, 64), groundMat);
   ground.rotation.x = -Math.PI / 2;
@@ -224,15 +306,21 @@ export function createRendererBundle(canvas) {
     bloomPass.threshold = p.bloomThreshold;
 
     if (presetId === 'day') {
-      groundMat.color.setHex(0x6e737b);
+      groundMat.color.setHex(0xb4bac4);
+      groundMat.roughness = 0.88;
+      groundMat.envMapIntensity = 0.55;
       plazaMat.color.setHex(0x9a9da3);
       curbMat.color.setHex(0xb4b7bd);
     } else if (presetId === 'dusk') {
-      groundMat.color.setHex(0x28242e);
+      groundMat.color.setHex(0x564c5e);
+      groundMat.roughness = 0.68;
+      groundMat.envMapIntensity = 1.15;
       plazaMat.color.setHex(0x413a46);
       curbMat.color.setHex(0x574f5e);
     } else {
-      groundMat.color.setHex(0x13161e);
+      groundMat.color.setHex(0x3a404c);
+      groundMat.roughness = 0.62;
+      groundMat.envMapIntensity = 1.40;
       plazaMat.color.setHex(0x232732);
       curbMat.color.setHex(0x323744);
     }
