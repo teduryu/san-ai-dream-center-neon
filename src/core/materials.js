@@ -100,19 +100,19 @@ export function createMaterials() {
   // Masayuki Nagare "Koi-korin" wing wall materials (7.pdf: sculpted bronze irregular frames + black convex mirrors)
   const bronzeTex = createBronzeFrameTexture();
   const koiKorinBronze = new THREE.MeshStandardMaterial({
-    color: 0x8f6b44,
+    color: 0xa48c6b,
     map: bronzeTex,
-    emissive: new THREE.Color(0x281b0f),
-    emissiveIntensity: 0.32,
-    roughness: 0.34,
-    metalness: 0.58,
+    emissive: new THREE.Color(0x1f1912),
+    emissiveIntensity: 0.24,
+    roughness: 0.28,
+    metalness: 0.68,
   });
 
   const convexBlackMirror = new THREE.MeshStandardMaterial({
-    color: 0x10141c,
-    roughness: 0.08,
-    metalness: 0.88,
-    envMapIntensity: 1.8,
+    color: 0x0b0e14,
+    roughness: 0.05,
+    metalness: 0.94,
+    envMapIntensity: 2.0,
   });
 
   const latticeAluminum = new THREE.MeshStandardMaterial({
