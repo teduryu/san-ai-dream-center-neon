@@ -61,7 +61,7 @@ export function createRendererBundle(canvas) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.82;
+  renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -174,21 +174,11 @@ export function createRendererBundle(canvas) {
   fillLight.position.set(-28, 22, -24);
   scene.add(fillLight);
 
-  let composer = null;
-  let bloomPass = null;
-  if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass) {
-    composer = new THREE.EffectComposer(renderer);
-    const renderPass = new THREE.RenderPass(scene, camera);
-    composer.addPass(renderPass);
-
-    bloomPass = new THREE.UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      TIME_PRESETS.night.bloomStrength,
-      TIME_PRESETS.night.bloomRadius,
-      TIME_PRESETS.night.bloomThreshold
-    );
-    composer.addPass(bloomPass);
-  }
+  // Direct native WebGLRenderer path: preserves true ACESFilmicToneMapping, toneMappingExposure,
+  // sRGBEncoding, and hardware MSAA, completely preventing Three.js r128 EffectComposer/UnrealBloomPass
+  // un-tonemapped 8-bit white blowout on zoom or viewing-angle changes.
+  const composer = null;
+  const bloomPass = null;
 
   function applyTimePreset(presetId) {
     const p = TIME_PRESETS[presetId] || TIME_PRESETS.night;
