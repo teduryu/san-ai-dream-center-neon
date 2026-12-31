@@ -1,10 +1,6 @@
 import { DIM } from '../constants.js';
 import { createRicohClockTexture } from '../core/materials.js';
 
-/**
- * Helper: Build a sleek 1960s vintage sedan silhouette (Nissan Bluebird 310/410 era)
- * visible inside the 1F and 2F curved glass showrooms (Photo 8).
- */
 function createVintageCarSilhouette(bodyColorHex, materials) {
   const THREE = window.THREE;
   const car = new THREE.Group();
@@ -20,22 +16,18 @@ function createVintageCarSilhouette(bodyColorHex, materials) {
     roughness: 0.15,
   });
 
-  // Lower body shell (~3.85 m long x 1.48 m wide)
   const lower = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.54, 3.85), bodyMat);
   lower.position.y = 0.56;
   car.add(lower);
 
-  // Upper greenhouse cabin
   const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.46, 1.82), cabinGlassMat);
   cabin.position.set(0, 1.02, -0.10);
   car.add(cabin);
 
-  // Roof cap
   const roof = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.08, 1.65), bodyMat);
   roof.position.set(0, 1.26, -0.10);
   car.add(roof);
 
-  // Chrome bumpers
   const bumperGeo = new THREE.BoxGeometry(1.52, 0.12, 0.12);
   const fBump = new THREE.Mesh(bumperGeo, materials.stainless);
   fBump.position.set(0, 0.38, 1.94);
@@ -43,16 +35,14 @@ function createVintageCarSilhouette(bodyColorHex, materials) {
   rBump.position.set(0, 0.38, -1.94);
   car.add(fBump, rBump);
 
-  // 4 Wheels
   const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.18, 14);
   wheelGeo.rotateZ(Math.PI / 2);
-  const wheelPos = [
+  for (const [wx, wy, wz] of [
     [-0.72, 0.28, 1.18],
     [0.72, 0.28, 1.18],
     [-0.72, 0.28, -1.18],
     [0.72, 0.28, -1.18],
-  ];
-  for (const [wx, wy, wz] of wheelPos) {
+  ]) {
     const w = new THREE.Mesh(wheelGeo, materials.darkMetal);
     w.position.set(wx, wy, wz);
     car.add(w);
@@ -61,16 +51,12 @@ function createVintageCarSilhouette(bodyColorHex, materials) {
   return car;
 }
 
-/**
- * Helper: Build a compact 1960s curved internal mezzanine stair linking floor pairs
- * (4F-5F, 6F-7F, 8F-9F — documented architectural feature of San-ai Dream Center).
- */
 function createCurvedInnerStair(floorHeight, startAngle, materials) {
   const THREE = window.THREE;
   const stair = new THREE.Group();
   const steps = 14;
   const rMid = 3.25;
-  const sweep = 0.72; // radians
+  const sweep = 0.72;
 
   const treadGeo = new THREE.BoxGeometry(0.95, 0.08, 0.32);
   for (let i = 0; i < steps; i++) {
@@ -82,7 +68,6 @@ function createCurvedInnerStair(floorHeight, startAngle, materials) {
     stair.add(tread);
   }
 
-  // Curved stainless handrail spine
   const railPts = [];
   for (let i = 0; i <= 10; i++) {
     const frac = i / 10;
@@ -96,26 +81,20 @@ function createCurvedInnerStair(floorHeight, startAngle, materials) {
   return stair;
 }
 
-/**
- * Helper: Build a sculpted Koi-korin (コイコリン) seated stone cat by Masayuki Nagare.
- */
 function createKoiKorinSculpture(materials) {
   const THREE = window.THREE;
   const cat = new THREE.Group();
 
-  // Seated rounded body
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.30, 14, 12), materials.graniteSculpture);
   body.scale.set(0.92, 1.25, 1.05);
   body.position.y = 0.32;
   cat.add(body);
 
-  // Smooth rounded head
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), materials.graniteSculpture);
   head.scale.set(1.0, 0.95, 1.02);
   head.position.set(0, 0.72, 0.05);
   cat.add(head);
 
-  // Twin pointed cat ears
   const earGeo = new THREE.ConeGeometry(0.075, 0.16, 6);
   const earL = new THREE.Mesh(earGeo, materials.graniteSculpture);
   earL.position.set(-0.12, 0.91, 0.04);
@@ -125,7 +104,6 @@ function createKoiKorinSculpture(materials) {
   earR.rotation.z = -0.22;
   cat.add(earL, earR);
 
-  // Curled stone tail wrapping around base
   const tail = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.055, 8, 16, Math.PI * 1.1), materials.graniteSculpture);
   tail.rotation.x = Math.PI / 2;
   tail.position.set(0, 0.09, -0.02);
@@ -134,12 +112,32 @@ function createKoiKorinSculpture(materials) {
   return cat;
 }
 
+/**
+ * Helper: Build the crisp triangular cantilevered canopy fin projecting from the 1F-3F wing walls
+ * (clearly visible on both left & right sides in the schematic and Photo 2).
+ */
+function createTriangularCanopy(spanX, depthZ, thicknessY, mat) {
+  const THREE = window.THREE;
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.lineTo(spanX, 0);
+  shape.lineTo(0, depthZ);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thicknessY,
+    bevelEnabled: false,
+  });
+  geo.rotateX(Math.PI / 2);
+  return new THREE.Mesh(geo, mat);
+}
+
 export function buildMainBuilding(materials) {
   const THREE = window.THREE;
   const root = new THREE.Group();
   root.name = 'SanAiDreamCenterBuilding';
 
-  const floorCeilings = []; // 9 luminous ceiling materials (1F..9F)
+  const floorCeilings = [];
   const interiorLights = [];
 
   // 1. Center structural core shaft (r = 2.2 m, B1 to Roof)
@@ -155,7 +153,6 @@ export function buildMainBuilding(materials) {
   coreMesh.receiveShadow = true;
   root.add(coreMesh);
 
-  // Stainless elevator door frames & core floor trim bands at every floor
   const doorGeo = new THREE.BoxGeometry(1.15, 2.22, 0.14);
   const coreBandGeo = new THREE.TorusGeometry(DIM.CORE_RADIUS + 0.02, 0.035, 6, 36);
   coreBandGeo.rotateX(Math.PI / 2);
@@ -192,19 +189,15 @@ export function buildMainBuilding(materials) {
   });
   slabGeo.rotateX(Math.PI / 2);
 
-  // Donut luminous ceiling geometry with normalized planar UVs for the radial diffuser texture
   const ceilGeo = new THREE.RingGeometry(DIM.CORE_RADIUS + 0.22, DIM.CYL_INNER_RADIUS - 0.18, 48, 2);
   const cPos = ceilGeo.attributes.position;
   const cUv = ceilGeo.attributes.uv;
   const maxR = DIM.CYL_INNER_RADIUS - 0.18;
   for (let i = 0; i < cPos.count; i++) {
-    const x = cPos.getX(i);
-    const y = cPos.getY(i);
-    cUv.setXY(i, (x / (maxR * 2)) + 0.5, (y / (maxR * 2)) + 0.5);
+    cUv.setXY(i, (cPos.getX(i) / (maxR * 2)) + 0.5, (cPos.getY(i) / (maxR * 2)) + 0.5);
   }
   ceilGeo.rotateX(Math.PI / 2);
 
-  // Reusable interior silhouette geometries
   const pedestalGeo = new THREE.CylinderGeometry(0.55, 0.62, 0.92, 16);
   const partitionGeo = new THREE.BoxGeometry(1.78, 1.88, 0.14);
   const tableTopGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.08, 14);
@@ -227,7 +220,6 @@ export function buildMainBuilding(materials) {
     metalness: 0.10,
   });
 
-  // 3D radial ceiling louver fin geometry (instanced across all 9 floors)
   const ceilRibLen = (DIM.CYL_INNER_RADIUS - 0.25) - (DIM.CORE_RADIUS + 0.25);
   const ceilRibMid = (DIM.CYL_INNER_RADIUS + DIM.CORE_RADIUS) * 0.5;
   const ceilRibGeo = new THREE.BoxGeometry(0.045, 0.12, ceilRibLen);
@@ -240,13 +232,11 @@ export function buildMainBuilding(materials) {
     const yTop = DIM.FLOOR_Y[f + 1];
     const floorH = yTop - yBot;
 
-    // Floor slab
     const slab = new THREE.Mesh(slabGeo, materials.concreteFloor);
     slab.position.y = yBot + DIM.SLAB_THICKNESS;
     slab.receiveShadow = true;
     root.add(slab);
 
-    // Exterior horizontal spandrel band + stepped stainless drip flashings
     const spandrelGeo = new THREE.CylinderGeometry(
       DIM.CYL_RADIUS + 0.025,
       DIM.CYL_RADIUS + 0.025,
@@ -267,7 +257,6 @@ export function buildMainBuilding(materials) {
     flashBot.position.y = yBot + 0.03;
     root.add(flashTop, flashBot);
 
-    // 2,000-lux Radial Luminous Ceiling (光天井)
     const ceilMat = new THREE.MeshStandardMaterial({
       color: 0xfff7e4,
       map: materials.luminousCeilingTex,
@@ -283,7 +272,6 @@ export function buildMainBuilding(materials) {
     ceilMesh.position.y = yTop - 0.22;
     root.add(ceilMesh);
 
-    // Glowing ceiling edge fascia ring (creates the iconic golden rings in Photo 2)
     const rimCeilGeo = new THREE.CylinderGeometry(
       DIM.CYL_INNER_RADIUS - 0.14,
       DIM.CYL_INNER_RADIUS - 0.14,
@@ -296,7 +284,6 @@ export function buildMainBuilding(materials) {
     rimCeil.position.y = yTop - 0.35;
     root.add(rimCeil);
 
-    // 24 radial 3D ceiling louver fins per floor
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       dummy.position.set(Math.sin(a) * ceilRibMid, yTop - 0.27, Math.cos(a) * ceilRibMid);
@@ -305,12 +292,10 @@ export function buildMainBuilding(materials) {
       ceilRibInst.setMatrixAt(ribIdx++, dummy.matrix);
     }
 
-    // Floor-specific 1963 interior silhouettes
     const floorGroup = new THREE.Group();
     floorGroup.position.y = yBot + DIM.SLAB_THICKNESS;
 
     if (f === 0) {
-      // 1F: Circular cosmetics counter + 1960s Nissan sedan on turntable (Photo 8)
       const counterGeo = new THREE.TorusGeometry(3.85, 0.36, 10, 32);
       counterGeo.rotateX(Math.PI / 2);
       const counter = new THREE.Mesh(counterGeo, fixtureMat);
@@ -326,7 +311,6 @@ export function buildMainBuilding(materials) {
       car1F.rotation.y = 0.65;
       floorGroup.add(car1F);
     } else if (f === 1) {
-      // 2F: Nissan showroom car display + San-ai original fashion islands (Photo 8)
       const carPlinth = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.18, 0.18, 24), fixtureMat);
       carPlinth.position.set(-2.9, 0.09, 3.8);
       floorGroup.add(carPlinth);
@@ -343,7 +327,6 @@ export function buildMainBuilding(materials) {
         floorGroup.add(p);
       }
     } else if (f === 2) {
-      // 3F: San-ai event & exhibition floor
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.35;
         const p = new THREE.Mesh(pedestalGeo, fixtureMat);
@@ -358,10 +341,8 @@ export function buildMainBuilding(materials) {
         floorGroup.add(part);
       }
     } else if (f === 3 || f === 4) {
-      // 4F-5F: Mitsubishi Electric Sky Ring ("発電機からトランジスタまで") + 4F-5F curved inner stair
       if (f === 3) {
         floorGroup.add(createCurvedInnerStair(floorH, -Math.PI * 0.42, materials));
-        // Scale-model turbine / generator drum silhouette
         const gen = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 2.2, 20), materials.spandrelMat);
         gen.rotation.z = Math.PI / 2;
         gen.position.set(3.8, 1.1, 2.4);
@@ -376,7 +357,6 @@ export function buildMainBuilding(materials) {
         floorGroup.add(part);
       }
     } else if (f === 5 || f === 6) {
-      // 6F-7F: Mitsubishi Electric Sky Ring ("明日の開発" — DIATONE Audio & Color TV) + 6F-7F inner stair
       if (f === 5) {
         floorGroup.add(createCurvedInnerStair(floorH, Math.PI * 0.12, materials));
       }
@@ -388,7 +368,6 @@ export function buildMainBuilding(materials) {
         floorGroup.add(cab);
       }
     } else if (f === 7) {
-      // 8F: Tearoom "Sky Ring" — 12 perimeter cafe tables + chairs + 8F-9F curved inner stair
       floorGroup.add(createCurvedInnerStair(floorH, -Math.PI * 0.22, materials));
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
@@ -404,19 +383,16 @@ export function buildMainBuilding(materials) {
         floorGroup.add(top, leg, ch);
       }
     } else if (f === 8) {
-      // 9F: Observation "Sky Lobby" — perimeter handrail + delicate metallic bead curtain (金属製のスダレ式カーテン)
       const railGeo = new THREE.TorusGeometry(6.18, 0.04, 8, 48);
       railGeo.rotateX(Math.PI / 2);
       const rail = new THREE.Mesh(railGeo, materials.stainless);
       rail.position.y = 1.02;
       floorGroup.add(rail);
 
-      // Subtle hanging metallic bead-curtain strands along portions of the 9F window arc
       const strandGeo = new THREE.CylinderGeometry(0.012, 0.012, 2.55, 4);
       const strandCount = 48;
       const strandInst = new THREE.InstancedMesh(strandGeo, materials.stainless, strandCount);
       for (let i = 0; i < strandCount; i++) {
-        // Group into 4 decorative curtain swags around the cylinder
         const swag = Math.floor(i / 12);
         const local = i % 12;
         const a = swag * (Math.PI / 2) + 0.15 + local * 0.055;
@@ -434,7 +410,6 @@ export function buildMainBuilding(materials) {
   ceilRibInst.instanceMatrix.needsUpdate = true;
   root.add(ceilRibInst);
 
-  // Top roof slab at 31.0 m
   const roofSlab = new THREE.Mesh(
     new THREE.CylinderGeometry(DIM.CYL_RADIUS + 0.06, DIM.CYL_RADIUS + 0.06, 0.45, 64),
     materials.spandrelMat
@@ -442,8 +417,7 @@ export function buildMainBuilding(materials) {
   roofSlab.position.y = DIM.BUILDING_HEIGHT - 0.15;
   root.add(roofSlab);
 
-  // 3. 24-Bay Curved Glass Curtain Wall (Front Clear Glass + Rear Fire-Code Wire Glass) & T-Fin Mullions
-  // Front 270 deg clear curved glass (facing Ginza 4-chome intersection)
+  // 3. 24-Bay Curved Glass Curtain Wall & Compound T-Fin Mullions
   const frontGlassGeo = new THREE.CylinderGeometry(
     DIM.CYL_GLASS_RADIUS,
     DIM.CYL_GLASS_RADIUS,
@@ -458,7 +432,6 @@ export function buildMainBuilding(materials) {
   frontGlass.position.y = DIM.BUILDING_HEIGHT / 2;
   root.add(frontGlass);
 
-  // Rear 90 deg fire-code curved wire-reinforced glass (Shinko Glass of Toyama)
   const rearGlassGeo = new THREE.CylinderGeometry(
     DIM.CYL_GLASS_RADIUS,
     DIM.CYL_GLASS_RADIUS,
@@ -473,7 +446,6 @@ export function buildMainBuilding(materials) {
   rearGlass.position.y = DIM.BUILDING_HEIGHT / 2;
   root.add(rearGlass);
 
-  // 24 Compound T-Fin Stainless Steel Vertical Mullions + Recessed Dark Rubber Gaskets
   const mCoreGeo = new THREE.BoxGeometry(0.11, DIM.BUILDING_HEIGHT, 0.16);
   const mFinGeo = new THREE.BoxGeometry(0.042, DIM.BUILDING_HEIGHT, 0.24);
   const mGasketGeo = new THREE.BoxGeometry(0.15, DIM.BUILDING_HEIGHT, 0.06);
@@ -499,7 +471,6 @@ export function buildMainBuilding(materials) {
     root.add(mCore, mFin, mGask);
   }
 
-  // Thin horizontal stainless transom rails at mid-window height on each floor
   const transomGeo = new THREE.TorusGeometry(DIM.CYL_RADIUS + 0.02, 0.030, 6, 64);
   transomGeo.rotateX(Math.PI / 2);
   for (let f = 0; f < 9; f++) {
@@ -509,10 +480,9 @@ export function buildMainBuilding(materials) {
     root.add(t);
   }
 
-  // 1F Curved Entrance Portal & Stainless Door Frames (front Ginza-facing bay)
+  // 1F Curved Entrance Portal & Stainless Door Frames
   const entranceGroup = new THREE.Group();
-  const entAngle = 0.0;
-  entranceGroup.position.set(Math.sin(entAngle) * (DIM.CYL_RADIUS + 0.08), 0, Math.cos(entAngle) * (DIM.CYL_RADIUS + 0.08));
+  entranceGroup.position.set(0, 0, DIM.CYL_RADIUS + 0.08);
   const entHeader = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.55), materials.stainless);
   entHeader.position.set(0, 2.75, 0.15);
   const entJambL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.75, 0.35), materials.stainless);
@@ -526,24 +496,110 @@ export function buildMainBuilding(materials) {
   entranceGroup.add(entHeader, entJambL, entJambR, doorHandleL, doorHandleR);
   root.add(entranceGroup);
 
-  // 4. 3F-4F Sky Clock (リコー時計 スカイクロック — frameless ring clock on facade sash)
-  const skyClockGroup = new THREE.Group();
-  const clockAngle = Math.PI * 0.25;
-  skyClockGroup.position.set(
-    Math.sin(clockAngle) * (DIM.CYL_RADIUS + 0.26),
-    DIM.FLOOR_Y[3] + 0.18,
-    Math.cos(clockAngle) * (DIM.CYL_RADIUS + 0.26)
-  );
-  skyClockGroup.rotation.y = clockAngle;
+  // 4. Sleek 1F-3F Architectural Wing Walls (翼壁・高さ11.1m) + Triangular Canopy Fins + Nagare Relief + Koi-korin
+  // Matched directly to the schematic (image_6b26b8.png), Photo 2, and Photo 3!
+  const wingH = DIM.FLOOR_Y[3]; // 11.1 m (top of 3F)
 
-  // Twin slender cantilever mounting struts back to the facade mullion
-  const strutGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.36, 8);
-  strutGeo.rotateX(Math.PI / 2);
-  const strutL = new THREE.Mesh(strutGeo, materials.stainless);
-  strutL.position.set(-0.68, -0.52, -0.18);
-  const strutR = new THREE.Mesh(strutGeo, materials.stainless);
-  strutR.position.set(0.68, -0.52, -0.18);
-  skyClockGroup.add(strutL, strutR);
+  // Right Wing Wall (+X side, tangent to cylinder outer edge x = +7.02 .. +11.35 m, zero glass intrusion)
+  const rightWing = new THREE.Group();
+  const rWall = new THREE.Mesh(new THREE.BoxGeometry(4.33, wingH, 0.85), materials.rearStone);
+  rWall.position.set(9.185, wingH / 2, 0.65);
+  rWall.castShadow = true;
+  rWall.receiveShadow = true;
+  rightWing.add(rWall);
+
+  const rCoping = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.18, 0.98), materials.stainless);
+  rCoping.position.set(9.185, wingH + 0.06, 0.65);
+  rightWing.add(rCoping);
+
+  // Crisp triangular cantilevered canopy fin at 2F-3F junction (y = 7.7 m, matching schematic!)
+  const rCanopy = createTriangularCanopy(3.25, 2.35, 0.42, materials.rearStone);
+  rCanopy.position.set(7.02, DIM.FLOOR_Y[2] + 0.35, 1.05);
+  rCanopy.castShadow = true;
+  rightWing.add(rCanopy);
+
+  // Masayuki Nagare chiseled stone relief panel on lower front face of right wing
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const protrude = ((row + col) % 2 === 0) ? 0.12 : 0.05;
+      const block = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.72, protrude),
+        materials.nagareReliefStone
+      );
+      block.position.set(7.75 + col * 0.80, 0.65 + row * 0.78, 1.08 + protrude * 0.5);
+      rightWing.add(block);
+    }
+  }
+
+  // Right Koi-korin ("ごろべえ") on granite plinth right in front of the Nagare relief wall
+  const rPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.78), materials.podiumStone);
+  rPlinth.position.set(9.05, 0.46, 1.72);
+  const rCat = createKoiKorinSculpture(materials);
+  rCat.position.set(9.05, 0.92, 1.72);
+  rCat.rotation.y = -0.25;
+  rightWing.add(rPlinth, rCat);
+  root.add(rightWing);
+
+  // Left Wing Wall (-X side, tangent to cylinder outer edge x = -11.40 .. -7.02 m, zero glass intrusion)
+  const leftWing = new THREE.Group();
+  const lWall = new THREE.Mesh(new THREE.BoxGeometry(4.38, wingH, 0.85), materials.rearStone);
+  lWall.position.set(-9.21, wingH / 2, -0.55);
+  lWall.castShadow = true;
+  lWall.receiveShadow = true;
+  leftWing.add(lWall);
+
+  const lCoping = new THREE.Mesh(new THREE.BoxGeometry(4.50, 0.18, 0.98), materials.stainless);
+  lCoping.position.set(-9.21, wingH + 0.06, -0.55);
+  leftWing.add(lCoping);
+
+  // Matching triangular cantilevered canopy fin on left wing (y = 7.7 m)
+  const lCanopy = createTriangularCanopy(-3.25, 2.35, 0.42, materials.rearStone);
+  lCanopy.position.set(-7.02, DIM.FLOOR_Y[2] + 0.35, -0.15);
+  lCanopy.castShadow = true;
+  leftWing.add(lCanopy);
+
+  // Nagare stone relief on lower front face of left wing
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const protrude = ((row + col) % 2 === 0) ? 0.12 : 0.05;
+      const block = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.72, protrude),
+        materials.nagareReliefStone
+      );
+      block.position.set(-10.15 + col * 0.80, 0.65 + row * 0.78, -0.12 + protrude * 0.5);
+      leftWing.add(block);
+    }
+  }
+
+  // Left Koi-korin ("のんき") on granite plinth at base of left wing
+  const lPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.78), materials.podiumStone);
+  lPlinth.position.set(-9.05, 0.46, 0.52);
+  const lCat = createKoiKorinSculpture(materials);
+  lCat.position.set(-9.05, 0.92, 0.52);
+  lCat.rotation.y = 0.25;
+  leftWing.add(lPlinth, lCat);
+  root.add(leftWing);
+
+  // Ground-level stainless perimeter bollards flanking the front entrance plaza
+  const bollardGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.78, 10);
+  for (let i = -3; i <= 3; i++) {
+    if (i === 0) continue;
+    const a = i * 0.19;
+    const bollard = new THREE.Mesh(bollardGeo, materials.stainless);
+    bollard.position.set(Math.sin(a) * 8.0, 0.39, Math.cos(a) * 8.0);
+    root.add(bollard);
+  }
+
+  // 5. 3F-4F Sky Clock (リコー時計 スカイクロック)
+  // Perched upright on top of the Right Wing Wall right beside the 3F-4F cylinder shoulder (Photos 2 & 3!)
+  const skyClockGroup = new THREE.Group();
+  skyClockGroup.position.set(9.05, wingH + 1.08, 0.68);
+  skyClockGroup.rotation.y = 0.0; // Facing directly forward (+Z) toward Ginza 4-chome intersection
+
+  // Vertical mounting pedestal post onto the top coping of the right wing wall
+  const clockPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.24, 10), materials.stainless);
+  clockPedestal.position.y = -0.98;
+  skyClockGroup.add(clockPedestal);
 
   const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.072, 12, 42), materials.stainless);
   skyClockGroup.add(ringMesh);
@@ -556,7 +612,6 @@ export function buildMainBuilding(materials) {
   const innerRim = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.026, 8, 42), clockRimMat);
   skyClockGroup.add(innerRim);
 
-  // 12 delicate stainless hour marker pins around the frameless ring
   const tickGeo = new THREE.BoxGeometry(0.032, 0.12, 0.04);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
@@ -584,63 +639,8 @@ export function buildMainBuilding(materials) {
   skyClockGroup.add(hub);
   root.add(skyClockGroup);
 
-  // 5. Low-rise 1F-2F Flanking Podium, Masayuki Nagare Chiseled Stone Relief Walls & Koi-korin Cats
-  const flankAngles = [-Math.PI * 0.58, Math.PI * 0.58];
-  for (let sideIdx = 0; sideIdx < flankAngles.length; sideIdx++) {
-    const fa = flankAngles[sideIdx];
-    const flank = new THREE.Group();
-    flank.position.set(Math.sin(fa) * 8.15, 0, Math.cos(fa) * 8.15);
-    flank.rotation.y = fa + Math.PI / 2;
-
-    // Main low-rise stone wall mass
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(4.8, 7.7, 1.45), materials.podiumStone);
-    wall.position.y = 3.85;
-    wall.castShadow = true;
-    wall.receiveShadow = true;
-    flank.add(wall);
-
-    // Top stainless coping cap on 2F flank roof
-    const coping = new THREE.Mesh(new THREE.BoxGeometry(4.92, 0.16, 1.56), materials.stainless);
-    coping.position.y = 7.75;
-    flank.add(coping);
-
-    // Masayuki Nagare chiseled geometric stone relief wall panels (ground floor)
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 5; col++) {
-        const protrude = ((row + col) % 2 === 0) ? 0.14 : 0.06;
-        const block = new THREE.Mesh(
-          new THREE.BoxGeometry(0.84, 0.72, protrude),
-          materials.nagareReliefStone
-        );
-        block.position.set(-1.76 + col * 0.88, 0.65 + row * 0.78, 0.72 + protrude * 0.5);
-        flank.add(block);
-      }
-    }
-
-    // Stepped granite plinth + Sculpted Koi-korin ("のんき" left / "ごろべえ" right)
-    const plinthBase = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.18, 1.05), materials.podiumStone);
-    plinthBase.position.set(0, 0.09, 1.25);
-    const plinthShaft = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.82, 0.76), materials.nagareReliefStone);
-    plinthShaft.position.set(0, 0.58, 1.25);
-    const koiKorin = createKoiKorinSculpture(materials);
-    koiKorin.position.set(0, 0.99, 1.25);
-    koiKorin.rotation.y = sideIdx === 0 ? 0.35 : -0.35;
-    flank.add(plinthBase, plinthShaft, koiKorin);
-
-    root.add(flank);
-  }
-
-  // Ground-level stainless perimeter bollards flanking the entrance plaza
-  const bollardGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.78, 10);
-  for (let i = -3; i <= 3; i++) {
-    if (i === 0) continue; // Keep entrance clear
-    const a = i * 0.19;
-    const bollard = new THREE.Mesh(bollardGeo, materials.stainless);
-    bollard.position.set(Math.sin(a) * 8.0, 0.39, Math.cos(a) * 8.0);
-    root.add(bollard);
-  }
-
-  // 6. Rear Utility / Ricoh Watch Clock Wing (Ashlar Stone + Recessed Window Slits + 3D Hands)
+  // 6. Rear-Right Utility / Ricoh Watch Clock Slab (+X / -Z, flush behind cylinder's right shoulder)
+  // Matches image_6b26b8.png, Photo 1, and Photo 2: sleek tall ashlar stone slab with recessed roof parapet
   const rearWing = new THREE.Group();
   rearWing.position.set(DIM.REAR_WING_OFFSET_X, 0, DIM.REAR_WING_OFFSET_Z);
 
@@ -653,32 +653,37 @@ export function buildMainBuilding(materials) {
   rearBody.receiveShadow = true;
   rearWing.add(rearBody);
 
-  // Rooftop stepped stone parapet & penthouse mechanical box
-  const rearParapet = new THREE.Mesh(
-    new THREE.BoxGeometry(DIM.REAR_WING_WIDTH + 0.22, 0.55, DIM.REAR_WING_DEPTH + 0.22),
-    materials.spandrelMat
+  // Recessed rooftop parapet walls (matching the rectangular roof trough in image_6b26b8.png!)
+  const pH = 0.85;
+  const pT = 0.42;
+  const pY = DIM.REAR_WING_HEIGHT + pH / 2;
+  const pFront = new THREE.Mesh(new THREE.BoxGeometry(DIM.REAR_WING_WIDTH, pH, pT), materials.rearStone);
+  pFront.position.set(0, pY, DIM.REAR_WING_DEPTH / 2 - pT / 2);
+  const pBack = new THREE.Mesh(new THREE.BoxGeometry(DIM.REAR_WING_WIDTH, pH, pT), materials.rearStone);
+  pBack.position.set(0, pY, -DIM.REAR_WING_DEPTH / 2 + pT / 2);
+  const pLeft = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, DIM.REAR_WING_DEPTH), materials.rearStone);
+  pLeft.position.set(-DIM.REAR_WING_WIDTH / 2 + pT / 2, pY, 0);
+  const pRight = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, DIM.REAR_WING_DEPTH), materials.rearStone);
+  pRight.position.set(DIM.REAR_WING_WIDTH / 2 - pT / 2, pY, 0);
+  const pFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(DIM.REAR_WING_WIDTH - pT * 2, 0.12, DIM.REAR_WING_DEPTH - pT * 2),
+    materials.darkMetal
   );
-  rearParapet.position.y = DIM.REAR_WING_HEIGHT + 0.25;
-  const rearMech = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.1, 3.8), materials.darkMetal);
-  rearMech.position.set(-0.8, DIM.REAR_WING_HEIGHT + 1.1, -0.6);
-  rearWing.add(rearParapet, rearMech);
+  pFloor.position.y = DIM.REAR_WING_HEIGHT + 0.06;
+  rearWing.add(pFront, pBack, pLeft, pRight, pFloor);
 
-  // Recessed dark architectural window bands & stone horizontal reveals
+  // Subtle horizontal stone architectural reveals on sides & back
   for (let y = 4.2; y < DIM.REAR_WING_HEIGHT - 8.5; y += 3.3) {
     const band = new THREE.Mesh(
-      new THREE.BoxGeometry(DIM.REAR_WING_WIDTH + 0.08, 0.16, DIM.REAR_WING_DEPTH + 0.08),
+      new THREE.BoxGeometry(DIM.REAR_WING_WIDTH + 0.06, 0.12, DIM.REAR_WING_DEPTH + 0.06),
       materials.darkMetal
     );
     band.position.y = y;
     rearWing.add(band);
-
-    // Side recessed window slits
-    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.45, 4.2), materials.darkMetal);
-    slit.position.set(-DIM.REAR_WING_WIDTH / 2 - 0.02, y + 1.35, 0);
-    rearWing.add(slit);
   }
 
-  // Iconic "RICOH WATCH" circular wall clock on upper front face (+Z) with 3D metallic hands
+  // Iconic "RICOH WATCH" circular wall clock high on the exposed +Z front face (8F-9F height)
+  // Centered on the exposed +Z face (local x = 0.0 -> world x = +9.05, cleanly clear of r=7.10 cylinder!)
   const ricohClockTex = createRicohClockTexture();
   const ricohClockMat = new THREE.MeshStandardMaterial({
     map: ricohClockTex,
@@ -688,33 +693,34 @@ export function buildMainBuilding(materials) {
     emissiveMap: ricohClockTex,
     emissiveIntensity: 0.35,
   });
-  const clockY = DIM.REAR_WING_HEIGHT - 5.2;
-  const clockZ = DIM.REAR_WING_DEPTH / 2 + 0.08;
-  const ricohClockPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), ricohClockMat);
-  ricohClockPlane.position.set(0.6, clockY, clockZ);
+  const clockLocalX = 0.0;
+  const clockY = 26.2;
+  const clockZ = DIM.REAR_WING_DEPTH / 2 + 0.06;
+  const ricohClockPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 3.05), ricohClockMat);
+  ricohClockPlane.position.set(clockLocalX, clockY, clockZ);
   rearWing.add(ricohClockPlane);
 
-  // 3D Metallic Hands on the Ricoh Watch Wall Clock (synchronized with Sky Clock!)
+  // 3D Metallic Hands on the Ricoh Watch Wall Clock (matching image_6b26b8.png & Photo 1/2!)
   const rwHourPivot = new THREE.Group();
-  rwHourPivot.position.set(0.6, clockY, clockZ + 0.06);
-  const rwHourHand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.35, 0.08), materials.darkMetal);
-  rwHourHand.position.y = 0.55;
+  rwHourPivot.position.set(clockLocalX, clockY, clockZ + 0.05);
+  const rwHourHand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.78, 0.07), materials.darkMetal);
+  rwHourHand.position.y = 0.32;
   rwHourPivot.add(rwHourHand);
 
   const rwMinPivot = new THREE.Group();
-  rwMinPivot.position.set(0.6, clockY, clockZ + 0.10);
-  const rwMinHand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.95, 0.08), materials.darkMetal);
-  rwMinHand.position.y = 0.85;
+  rwMinPivot.position.set(clockLocalX, clockY, clockZ + 0.09);
+  const rwMinHand = new THREE.Mesh(new THREE.BoxGeometry(0.068, 1.12, 0.07), materials.darkMetal);
+  rwMinHand.position.y = 0.48;
   rwMinPivot.add(rwMinHand);
 
-  const rwHub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 16), materials.stainless);
+  const rwHub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 16), materials.stainless);
   rwHub.rotation.x = Math.PI / 2;
-  rwHub.position.set(0.6, clockY, clockZ + 0.08);
+  rwHub.position.set(clockLocalX, clockY, clockZ + 0.07);
   rearWing.add(rwHourPivot, rwMinPivot, rwHub);
 
   root.add(rearWing);
 
-  // Warm interior point lights spilling golden 2,000-lux glow onto mullions & sidewalk
+  // Warm interior point lights
   const warmLightLow = new THREE.PointLight(0xffd28c, 1.5, 25, 1.6);
   warmLightLow.position.set(0, 5.5, 5.4);
   root.add(warmLightLow);
@@ -743,7 +749,7 @@ export function buildMainBuilding(materials) {
   }
 
   function updateClock(timeSec) {
-    // Synchronized motion for both the 3F-4F Sky Clock and Rear Ricoh Watch Clock (starting 0:05)
+    // Synchronized motion for both the Sky Clock and Rear-Right Ricoh Watch Clock (starting 0:05)
     const minAngle = -(Math.PI / 6 + timeSec * 0.02);
     const hrAngle = -(0.08 + timeSec * 0.0016);
     minPivot.rotation.z = minAngle;

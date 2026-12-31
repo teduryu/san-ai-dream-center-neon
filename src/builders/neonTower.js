@@ -11,11 +11,11 @@ export function buildNeonTower(materials) {
   const rows = DIM.TOWER_ROWS; // 12
   const totalCells = cols * rows; // 432
   const tubesPerCell = 3;
-  const totalTubes = totalCells * tubesPerCell; // 1,296 individual 3D vertical glass neon tubes
+  const totalTubes = totalCells * tubesPerCell; // 1,296
   const rowH = drumH / rows;
   const dTheta = (Math.PI * 2) / cols;
 
-  // 1. Inner structural opaque dark core drum (prevents light bleed across tower)
+  // 1. Inner structural opaque dark core drum
   const coreDrum = new THREE.Mesh(
     new THREE.CylinderGeometry(DIM.TOWER_INNER_RADIUS - 0.14, DIM.TOWER_INNER_RADIUS - 0.14, drumH, 64),
     materials.darkMetal
@@ -23,7 +23,7 @@ export function buildNeonTower(materials) {
   coreDrum.position.y = DIM.TOWER_BOTTOM + drumH / 2;
   root.add(coreDrum);
 
-  // 2. Backlit Reflector Bays (432 addressable curved reflector panels behind neon tubes)
+  // 2. Backlit Reflector Bays (432 addressable curved reflector panels)
   const cellW = 2 * DIM.TOWER_INNER_RADIUS * Math.tan(dTheta / 2) * 0.94;
   const reflectorGeo = new THREE.BoxGeometry(cellW, rowH * 0.90, 0.06);
   const reflectorMat = new THREE.MeshBasicMaterial({
@@ -32,7 +32,7 @@ export function buildNeonTower(materials) {
   });
   const reflectorInst = new THREE.InstancedMesh(reflectorGeo, reflectorMat, totalCells);
 
-  // 3. 1,296 Individual 3D Vertical Glass Neon Tubes (3 tubes per cell, matching Photo 1 & 8)
+  // 3. 1,296 Individual 3D Vertical Glass Neon Tubes (3 tubes per cell)
   const tubeGeo = new THREE.CylinderGeometry(0.036, 0.036, rowH * 0.84, 6);
   const tubeMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
@@ -50,7 +50,6 @@ export function buildNeonTower(materials) {
     for (let c = 0; c < cols; c++) {
       const aCenter = (c + 0.5) * dTheta;
 
-      // Reflector panel
       dummy.position.set(
         Math.sin(aCenter) * DIM.TOWER_INNER_RADIUS,
         y,
@@ -61,7 +60,6 @@ export function buildNeonTower(materials) {
       reflectorInst.setMatrixAt(cellIdx, dummy.matrix);
       reflectorInst.setColorAt(cellIdx, initColor);
 
-      // 3 parallel vertical neon glass tubes across each 10-deg cell
       for (let t = 0; t < tubesPerCell; t++) {
         const aTube = aCenter + (t - 1) * (dTheta * 0.27);
         dummy.position.set(
@@ -85,7 +83,6 @@ export function buildNeonTower(materials) {
   root.add(reflectorInst, tubeInst);
 
   // 4. Deep 3D White-Painted Aluminum X-Lattice Louver Grid (36 cols x 12 rows)
-  // Deep vertical main fin ribs (36)
   const vRibGeo = new THREE.BoxGeometry(0.092, drumH + 0.12, 0.42);
   const vRibInst = new THREE.InstancedMesh(vRibGeo, materials.latticeAluminum, cols);
   for (let c = 0; c < cols; c++) {
@@ -104,7 +101,6 @@ export function buildNeonTower(materials) {
   vRibInst.receiveShadow = true;
   root.add(vRibInst);
 
-  // Deep horizontal shelf rings (13)
   const hRingShape = new THREE.Shape();
   hRingShape.absarc(0, 0, DIM.TOWER_LATTICE_RADIUS + 0.04, 0, Math.PI * 2, false);
   const hRingHole = new THREE.Path();
@@ -125,7 +121,6 @@ export function buildNeonTower(materials) {
     root.add(ring);
   }
 
-  // Per-cell 3D pyramidal 8-spoke star louver (X diagonals + cross bars + recessed center hub)
   const outerCellW = 2 * DIM.TOWER_LATTICE_RADIUS * Math.tan(dTheta / 2);
   const diagLen = Math.hypot(outerCellW * 0.92, rowH * 0.92);
   const diagAngle = Math.atan2(rowH, outerCellW);
@@ -164,7 +159,6 @@ export function buildNeonTower(materials) {
       subVInst.setMatrixAt(cellIdx, dummy.matrix);
       subHInst.setMatrixAt(cellIdx, dummy.matrix);
 
-      // Center diamond hub boss
       dummy.position.set(
         Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.02),
         y,
@@ -182,7 +176,7 @@ export function buildNeonTower(materials) {
     root.add(inst);
   });
 
-  // 5. 3x Cylindrically-Wrapped Mitsubishi Three-Diamond (スリーダイヤ) at 120 deg intervals
+  // 5. 3x Cylindrically-Wrapped Mitsubishi Three-Diamond at 120 deg intervals
   for (const angle of DIM.DIAMOND_BASE_ANGLES) {
     const dGroup = createCurvedThreeDiamondGroup({
       baseAngle: angle,
@@ -198,23 +192,53 @@ export function buildNeonTower(materials) {
     root.add(dGroup);
   }
 
-  // 6. Roof Crown Cap (48.0 m), Maintenance Parapet, Gondola Davit Stanchions & Lightning Mast
-  const crownCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(DIM.TOWER_LATTICE_RADIUS + 0.08, DIM.TOWER_LATTICE_RADIUS + 0.08, 0.24, 64),
-    materials.spandrelMat
+  // 6. Roof Crown Radial Truss Deck (24 radial steel roof beams + central hub ring, matching image_6b26b8.png!)
+  const recessedDeck = new THREE.Mesh(
+    new THREE.CylinderGeometry(DIM.TOWER_INNER_RADIUS, DIM.TOWER_INNER_RADIUS, 0.22, 64),
+    materials.darkMetal
   );
-  crownCap.position.y = DIM.TOWER_CROWN_TOP - 0.12;
-  root.add(crownCap);
+  recessedDeck.position.y = DIM.TOWER_CROWN_TOP - 0.35;
+  root.add(recessedDeck);
 
-  // Inner rooftop equipment penthouse box (maintenance access hatch)
-  const hatch = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 1.35, 24), materials.darkMetal);
-  hatch.position.y = DIM.TOWER_CROWN_TOP + 0.68;
-  root.add(hatch);
+  // Outer crown ring & inner central hub ring
+  const crownRing = new THREE.Mesh(
+    new THREE.TorusGeometry(DIM.TOWER_LATTICE_RADIUS - 0.08, 0.14, 8, 72),
+    materials.latticeAluminum
+  );
+  crownRing.rotation.x = Math.PI / 2;
+  crownRing.position.y = DIM.TOWER_CROWN_TOP - 0.08;
+  root.add(crownRing);
+
+  const hubRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.15, 0.16, 8, 36),
+    materials.latticeAluminum
+  );
+  hubRing.rotation.x = Math.PI / 2;
+  hubRing.position.y = DIM.TOWER_CROWN_TOP - 0.06;
+  root.add(hubRing);
+
+  // 24 Radial roof truss beams spanning from central hub ring (r=2.15) to outer crown (r=7.38)
+  const spokeLen = (DIM.TOWER_LATTICE_RADIUS - 0.08) - 2.15;
+  const spokeMid = (DIM.TOWER_LATTICE_RADIUS - 0.08 + 2.15) * 0.5;
+  const spokeGeo = new THREE.BoxGeometry(0.16, 0.28, spokeLen);
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const spoke = new THREE.Mesh(spokeGeo, materials.latticeAluminum);
+    spoke.position.set(Math.sin(a) * spokeMid, DIM.TOWER_CROWN_TOP - 0.10, Math.cos(a) * spokeMid);
+    spoke.rotation.y = a;
+    spoke.castShadow = true;
+    root.add(spoke);
+  }
+
+  // Central cross-beam inside hub ring (matching schematic!)
+  const hubCross = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 0.22), materials.latticeAluminum);
+  hubCross.position.y = DIM.TOWER_CROWN_TOP - 0.08;
+  root.add(hubCross);
 
   // Perimeter maintenance railing posts & double rails
-  for (const railY of [DIM.TOWER_CROWN_TOP + 0.52, DIM.TOWER_CROWN_TOP + 1.02]) {
+  for (const railY of [DIM.TOWER_CROWN_TOP + 0.50, DIM.TOWER_CROWN_TOP + 1.00]) {
     const railRing = new THREE.Mesh(
-      new THREE.TorusGeometry(DIM.TOWER_LATTICE_RADIUS - 0.42, 0.032, 6, 48),
+      new THREE.TorusGeometry(DIM.TOWER_LATTICE_RADIUS - 0.22, 0.032, 6, 48),
       materials.stainless
     );
     railRing.rotation.x = Math.PI / 2;
@@ -222,35 +246,35 @@ export function buildNeonTower(materials) {
     root.add(railRing);
   }
 
-  const postGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.02, 6);
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
+  const postGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.00, 6);
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
     const post = new THREE.Mesh(postGeo, materials.stainless);
     post.position.set(
-      Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.42),
-      DIM.TOWER_CROWN_TOP + 0.51,
-      Math.cos(a) * (DIM.TOWER_LATTICE_RADIUS - 0.42)
+      Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.22),
+      DIM.TOWER_CROWN_TOP + 0.50,
+      Math.cos(a) * (DIM.TOWER_LATTICE_RADIUS - 0.22)
     );
     root.add(post);
   }
 
-  // 6 Perimeter gondola davit / spotlight stanchions (visible along rim in Photos 1, 4, 5)
-  const davitBaseGeo = new THREE.BoxGeometry(0.28, 1.15, 0.28);
-  const davitArmGeo = new THREE.BoxGeometry(0.14, 0.14, 0.95);
+  // 6 Perimeter gondola davit stanchions
+  const davitBaseGeo = new THREE.BoxGeometry(0.24, 1.05, 0.24);
+  const davitArmGeo = new THREE.BoxGeometry(0.12, 0.12, 0.85);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
     const davit = new THREE.Group();
     davit.position.set(
-      Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.75),
+      Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.65),
       DIM.TOWER_CROWN_TOP,
-      Math.cos(a) * (DIM.TOWER_LATTICE_RADIUS - 0.75)
+      Math.cos(a) * (DIM.TOWER_LATTICE_RADIUS - 0.65)
     );
     davit.rotation.y = a;
 
     const stand = new THREE.Mesh(davitBaseGeo, materials.spandrelMat);
-    stand.position.y = 0.58;
+    stand.position.y = 0.52;
     const arm = new THREE.Mesh(davitArmGeo, materials.stainless);
-    arm.position.set(0, 1.12, 0.36);
+    arm.position.set(0, 1.02, 0.34);
     davit.add(stand, arm);
     root.add(davit);
   }
@@ -264,7 +288,6 @@ export function buildNeonTower(materials) {
   mast.position.y = DIM.TOWER_CROWN_TOP + mastH / 2;
   root.add(mast);
 
-  // Red aviation obstruction beacon at top of mast
   const beaconMat = new THREE.MeshStandardMaterial({
     color: 0xff2211,
     emissive: new THREE.Color(0xff1100),
@@ -274,23 +297,19 @@ export function buildNeonTower(materials) {
   beacon.position.y = DIM.ANTENNA_TOP + 0.05;
   root.add(beacon);
 
-  // Tower glow spill point light
   const towerLight = new THREE.PointLight(0xff4422, 1.8, 40, 1.5);
   towerLight.position.set(0, 41.5, 9.8);
   root.add(towerLight);
 
-  // Fast color update API driving both the 1,296 vertical neon tubes & 432 reflector bays
   const tmpTubeColor = new THREE.Color();
   const tmpReflColor = new THREE.Color();
 
   function setCellColor(row, col, r, g, b, isDayOff = false) {
     const cIdx = row * cols + col;
     if (isDayOff) {
-      // Daytime unlit: pale frosted glass tubes in front of shaded dark reflector
       tmpTubeColor.setRGB(0.68, 0.70, 0.73);
       tmpReflColor.setRGB(0.16, 0.17, 0.19);
     } else {
-      // Nighttime lit: punchy neon glass tubes + softer diffused reflector bay behind them
       tmpTubeColor.setRGB(r * 1.15, g * 1.15, b * 1.15);
       tmpReflColor.setRGB(r * 0.46, g * 0.46, b * 0.46);
     }
