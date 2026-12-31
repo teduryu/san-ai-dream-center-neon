@@ -9,7 +9,7 @@
   - 竣工当時の象徴であった各階 **2,000ルクス光天井**、センターコア、展示台・間仕切りの内装シルエット
   - 3F–4F間の無文字盤リング時計 **スカイクロック（リコー時計）**、低層基壇（流政之モチーフ側壁＆コイコリン像台座）、背面の **RICOH WATCH 時計棟**
 - **36列×12段 立体格子ネオン塔 ＆ 3面スリーダイヤ**
-  - 昼間は白塗装アルミのX字立体格子と暗色パンチングメタルのスリーダイヤ、夜間は Selective Bloom による重厚なネオン発光を再現
+  - 昼間は白塗装アルミのX字立体格子と暗色パンチングメタルのスリーダイヤ、夜間は `ACESFilmicToneMapping` とハードウェアMSAAによる高輝度3Dネオン管発光を再現
 - **年代・広告・点灯モードのリアルタイム切替**
   - **帯広告切替**: `MITSUBISHI ELECTRIC MFG. CO.`（1963開館期）／`みつびしでんき`／`三菱電機`／`三菱カラーテレビ ネオカラー`
   - **ガラス面懸垂幕切替**: なし（1963開館時）／`三菱電機ショールーム`／`三菱カラーテレビ カラット6 (TOKYO 1964)`／`未来を開発する 三菱電機`
@@ -36,12 +36,14 @@ python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963.glb
 
 ```
 ├── index.html              # HUD・コントロールパネル・Three.js エントリー
-├── docs/SPEC.md            # 史料に基づく寸法・構造・点灯仕様書
+├── docs/
+│   ├── SPEC.md             # 史料に基づく寸法・構造・点灯仕様書
+│   └── FIDELITY_PLAN.md    # 実物細部再現のマスター台帳（F-01〜F-34）・検収基準
 ├── src/
 │   ├── constants.js        # 実寸定数（1 unit = 1 m）・プリセット定義
 │   ├── main.js             # アプリ初期化・アニメーションループ・UI制御
 │   ├── core/
-│   │   ├── renderer.js     # WebGL2 + Selective Bloom + 昼/夕/夜ライティング
+│   │   ├── renderer.js     # WebGL2 + ACESFilmicToneMapping + 昼/夕/夜ライティング
 │   │   ├── materials.js    # PBR材質・電照帯/懸垂幕/時計 CanvasTexture 生成
 │   │   └── geometry.js     # 曲面パネル・菱形ジオメトリヘルパー
 │   ├── builders/
@@ -53,7 +55,8 @@ python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963.glb
 │       ├── camera.js       # オービット/パン/ズーム ＆ 銀座視点プリセット
 │       └── sequencer.js    # 「電子頭脳」ネオン点灯シーケンサー＆Web Audio連動
 └── scripts/
-    └── build_glb.py        # スタンドアロン glTF 2.0 (.glb) 出力スクリプト
+    ├── build_glb.py        # スタンドアロン glTF 2.0 (.glb) 出力スクリプト
+    └── check_sync.py       # 定数・プリセット・Fidelity台帳の整合チェック
 ```
 
 ## ライセンス
