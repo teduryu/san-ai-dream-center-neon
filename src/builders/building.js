@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { DIM } from '../constants.js';
 import { createRicohWatch3DLetters } from '../core/geometry.js';
 import {
+  createFloorGlow,
+  createSanAiBandTexture,
   createTenantSignTexture,
   createCornerstonePlaqueTexture,
   createKoiKorinPlaqueTexture,
@@ -71,9 +73,9 @@ function createCosmeticsIsland(accentHex, materials, glowMat) {
 function createCurvedInnerStair(floorHeight, startAngle, materials, stairGlowMat) {
   const stair = new THREE.Group();
   const steps = 16;
-  const rMid = 3.25;
+  const rMid = 4.00;
   const halfSpan = 0.48;
-  const sweep = 0.74;
+  const sweep = 0.92;
   const stDummy = new THREE.Object3D();
 
   // Instanced treads + dark non-slip nosing strips + vertical stainless balusters (F-27)
@@ -323,16 +325,17 @@ export function buildMainBuilding(materials) {
   const root = new THREE.Group();
   root.name = 'SanAiDreamCenterBuilding';
 
-  const floorCeilings = [];
-  const interiorLights = [];
+  // Per-floor luminous materials: floorLamps[f] = [{ mat, base }] so the opening sequence can light 1F -> 9F
+  const floorLamps = Array.from({ length: 9 }, () => []);
+  const floorGlow = createFloorGlow();
   const animatedFlags = [];
 
-  // 1. Center structural core shaft (r = 2.2 m, B1 to Roof)
+  // 1. Center structural core shaft with vertically ribbed cladding
   const coreGeo = new THREE.CylinderGeometry(
     DIM.CORE_RADIUS,
     DIM.CORE_RADIUS,
     DIM.BUILDING_HEIGHT,
-    36
+    72
   );
   const coreMesh = new THREE.Mesh(coreGeo, materials.coreWall);
   coreMesh.position.y = DIM.BUILDING_HEIGHT / 2;
@@ -340,7 +343,8 @@ export function buildMainBuilding(materials) {
   coreMesh.receiveShadow = true;
   root.add(coreMesh);
 
-  // F-27: Center Core EV Three-Sided Stainless Architraves, Floor Indicators, & Hall Light Spill
+  // F-27 / F-43: lift portal on the front of the core. On the Jan 1963 photo every floor shows a flat portal
+  // about 3 m wide facing the crossing: a bright canopy box, dark jambs and a pale recess with the lift doors.
   const evIndicatorMat = new THREE.MeshStandardMaterial({
     color: 0xffeec0,
     emissive: new THREE.Color(0xffb848),
@@ -361,125 +365,54 @@ export function buildMainBuilding(materials) {
   });
 
   const coreDummy = new THREE.Object3D();
-  const coreBandGeo = new THREE.TorusGeometry(DIM.CORE_RADIUS + 0.02, 0.035, 6, 36);
+  const coreBandGeo = new THREE.TorusGeometry(DIM.CORE_RADIUS + 0.02, 0.035, 6, 48);
   coreBandGeo.rotateX(Math.PI / 2);
   const coreBandInst = new THREE.InstancedMesh(coreBandGeo, materials.stainless, 9);
 
-  // EV door leaves (center-parting), 3-sided stainless architrave, floor indicator & hall light cove
-  const evCount = 9 * 2;
-  const evDoorLeafGeo = new THREE.BoxGeometry(0.54, 2.14, 0.08);
-  const evJambGeo = new THREE.BoxGeometry(0.11, 2.28, 0.16);
-  const evHeaderGeo = new THREE.BoxGeometry(1.36, 0.14, 0.18);
-  const evIndBoxGeo = new THREE.BoxGeometry(0.52, 0.18, 0.09);
-  const evIndGlowGeo = new THREE.BoxGeometry(0.42, 0.10, 0.04);
-  const evCoveGlowGeo = new THREE.BoxGeometry(1.12, 0.055, 0.06);
+  const portalPaleMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.62, metalness: 0.04 });
+  const liftDoorMat = new THREE.MeshStandardMaterial({ color: 0xcfc9bd, roughness: 0.48, metalness: 0.12 });
+  const PORTAL_Z = DIM.CORE_RADIUS + 0.10; // front plane of the lift doors
+  // [x, y above floor, z, geometry, material]
+  const portalParts = [
+    [0, 1.20, PORTAL_Z - 0.38, new THREE.BoxGeometry(3.00, 2.40, 0.62), portalPaleMat],         // pale recess block
+    [-1.44, 1.20, PORTAL_Z + 0.05, new THREE.BoxGeometry(0.14, 2.40, 0.34), materials.darkMetal],
+    [1.44, 1.20, PORTAL_Z + 0.05, new THREE.BoxGeometry(0.14, 2.40, 0.34), materials.darkMetal],
+    [0, 2.22, PORTAL_Z + 0.02, new THREE.BoxGeometry(2.74, 0.14, 0.24), materials.stainless],
+    [0, 1.12, PORTAL_Z - 0.03, new THREE.BoxGeometry(0.10, 0.24, 0.05), evHallSpillMat],       // call button plate
+  ];
+  for (const sx of [-0.68, 0.68]) {
+    for (const side of [-1, 1]) {
+      portalParts.push([sx + side * 0.255, 1.05, PORTAL_Z - 0.045, new THREE.BoxGeometry(0.50, 2.10, 0.06), liftDoorMat]);
+    }
+    portalParts.push([sx, 2.22, PORTAL_Z + 0.15, new THREE.BoxGeometry(0.42, 0.08, 0.03), evIndicatorMat]);
+  }
+  const portalInsts = portalParts.map(([, , , geo, mat]) => new THREE.InstancedMesh(geo, mat, 9));
 
-  const evLeafInst = new THREE.InstancedMesh(evDoorLeafGeo, materials.darkMetal, evCount * 2);
-  const evJambInst = new THREE.InstancedMesh(evJambGeo, materials.stainless, evCount * 2);
-  const evHeaderInst = new THREE.InstancedMesh(evHeaderGeo, materials.stainless, evCount);
-  const evIndBoxInst = new THREE.InstancedMesh(evIndBoxGeo, materials.darkMetal, evCount);
-  const evIndGlowInst = new THREE.InstancedMesh(evIndGlowGeo, evIndicatorMat, evCount);
-  const evCoveGlowInst = new THREE.InstancedMesh(evCoveGlowGeo, evHallSpillMat, evCount);
-  const evCallBtnInst = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.10, 0.24, 0.05),
-    evHallSpillMat,
-    9
-  );
-
-  let evIdx = 0;
   for (let f = 0; f < 9; f++) {
     const fy = DIM.FLOOR_Y[f] + DIM.SLAB_THICKNESS;
     coreDummy.position.set(0, fy + 0.04, 0);
-    coreDummy.rotation.set(0, 0, 0);
-    coreDummy.scale.set(1, 1, 1);
     coreDummy.updateMatrix();
     coreBandInst.setMatrixAt(f, coreDummy.matrix);
-
-    // Illuminated hall call-button plate between the two elevator shafts
-    const midA = Math.PI;
-    coreDummy.position.set(
-      Math.sin(midA) * (DIM.CORE_RADIUS + 0.035),
-      fy + 1.12,
-      Math.cos(midA) * (DIM.CORE_RADIUS + 0.035)
-    );
-    coreDummy.rotation.set(0, midA, 0);
-    coreDummy.updateMatrix();
-    evCallBtnInst.setMatrixAt(f, coreDummy.matrix);
-
-    for (let k = 0; k < 2; k++) {
-      const a = Math.PI * 0.85 + k * Math.PI * 0.3;
-      const sinA = Math.sin(a);
-      const cosA = Math.cos(a);
-      const tanX = cosA;
-      const tanZ = -sinA;
-      const rDoor = DIM.CORE_RADIUS + 0.02;
-
-      // Twin center-parting door leaves & side architrave jambs
-      for (let side = 0; side < 2; side++) {
-        const sgn = side === 0 ? -1 : 1;
-        coreDummy.position.set(
-          sinA * rDoor + tanX * (sgn * 0.285),
-          fy + 1.07,
-          cosA * rDoor + tanZ * (sgn * 0.285)
-        );
-        coreDummy.rotation.set(0, a, 0);
-        coreDummy.updateMatrix();
-        evLeafInst.setMatrixAt(evIdx * 2 + side, coreDummy.matrix);
-
-        coreDummy.position.set(
-          sinA * (rDoor + 0.03) + tanX * (sgn * 0.625),
-          fy + 1.14,
-          cosA * (rDoor + 0.03) + tanZ * (sgn * 0.625)
-        );
-        coreDummy.updateMatrix();
-        evJambInst.setMatrixAt(evIdx * 2 + side, coreDummy.matrix);
-      }
-
-      // Top architrave header
-      coreDummy.position.set(sinA * (rDoor + 0.04), fy + 2.24, cosA * (rDoor + 0.04));
-      coreDummy.rotation.set(0, a, 0);
+    portalParts.forEach(([x, y, z], i) => {
+      coreDummy.position.set(x, fy + y, z);
       coreDummy.updateMatrix();
-      evHeaderInst.setMatrixAt(evIdx, coreDummy.matrix);
-
-      // Floor indicator housing & glowing dial above EV header
-      coreDummy.position.set(sinA * (rDoor + 0.05), fy + 2.46, cosA * (rDoor + 0.05));
-      coreDummy.updateMatrix();
-      evIndBoxInst.setMatrixAt(evIdx, coreDummy.matrix);
-
-      coreDummy.position.set(sinA * (rDoor + 0.09), fy + 2.46, cosA * (rDoor + 0.09));
-      coreDummy.updateMatrix();
-      evIndGlowInst.setMatrixAt(evIdx, coreDummy.matrix);
-
-      // Subtle warm hall light spill strip tucked under EV header
-      coreDummy.position.set(sinA * (rDoor + 0.06), fy + 2.15, cosA * (rDoor + 0.06));
-      coreDummy.updateMatrix();
-      evCoveGlowInst.setMatrixAt(evIdx, coreDummy.matrix);
-
-      evIdx++;
-    }
+      portalInsts[i].setMatrixAt(f, coreDummy.matrix);
+    });
   }
-  coreBandInst.instanceMatrix.needsUpdate = true;
-  evLeafInst.instanceMatrix.needsUpdate = true;
-  evJambInst.instanceMatrix.needsUpdate = true;
-  evHeaderInst.instanceMatrix.needsUpdate = true;
-  evIndBoxInst.instanceMatrix.needsUpdate = true;
-  evIndGlowInst.instanceMatrix.needsUpdate = true;
-  evCoveGlowInst.instanceMatrix.needsUpdate = true;
-  evCallBtnInst.instanceMatrix.needsUpdate = true;
-  root.add(
-    coreBandInst, evLeafInst, evJambInst, evHeaderInst,
-    evIndBoxInst, evIndGlowInst, evCoveGlowInst, evCallBtnInst
-  );
+  for (const inst of [coreBandInst, ...portalInsts]) {
+    inst.instanceMatrix.needsUpdate = true;
+    root.add(inst);
+  }
 
   // 2. Floor slabs (1F..9F), Radial 2,000-lux Luminous Ceilings, and 1963 Floor-by-Floor Interiors
   // Duplex stair opening specs: f = lower floor index (3->4, 5->6, 7->8)
   const DUPLEX_STAIRS = {
-    3: { startAngle: -Math.PI * 0.42, sweep: 0.74 },
-    5: { startAngle: Math.PI * 0.12, sweep: 0.74 },
-    7: { startAngle: -Math.PI * 0.22, sweep: 0.74 },
+    3: { startAngle: -1.50, sweep: 0.92 },
+    5: { startAngle: 0.62, sweep: 0.92 },
+    7: { startAngle: -1.75, sweep: 0.92 },
   };
-  const STAIR_OPEN_R_IN = 2.69;
-  const STAIR_OPEN_R_OUT = 3.81;
+  const STAIR_OPEN_R_IN = 3.44;
+  const STAIR_OPEN_R_OUT = 4.56;
   const STAIR_OPEN_PAD = 0.04;
 
   function makeStairWellHolePath(startAngle, sweep) {
@@ -514,27 +447,42 @@ export function buildMainBuilding(materials) {
     return geo;
   }
 
-  function makeCeilGeoWithStairHole(stairSpec) {
-    const maxR = DIM.CYL_INNER_RADIUS - 0.18;
-    const minR = DIM.CORE_RADIUS + 0.22;
-    let geo;
-    if (!stairSpec) {
-      geo = new THREE.RingGeometry(minR, maxR, 48, 2);
-    } else {
-      const shape = new THREE.Shape();
-      shape.absarc(0, 0, maxR, 0, Math.PI * 2, false);
-      const coreH = new THREE.Path();
-      coreH.absarc(0, 0, minR, 0, Math.PI * 2, true);
-      shape.holes.push(coreH);
-      shape.holes.push(makeStairWellHolePath(stairSpec.startAngle, stairSpec.sweep));
-      geo = new THREE.ShapeGeometry(shape, 48);
+  // Flat ring whose UVs follow the radial pleats: u counts pleats, v runs from r0 (0) to r1 (1).
+  // Cells that fall in a stair-well opening are left out.
+  const FAN_PLEATS = 72;
+  function makeFanCeilingGeo(r0, r1, stairSpec) {
+    const segs = FAN_PLEATS * 2;
+    const radii = [r0];
+    if (stairSpec) {
+      if (STAIR_OPEN_R_IN > r0 && STAIR_OPEN_R_IN < r1) radii.push(STAIR_OPEN_R_IN);
+      if (STAIR_OPEN_R_OUT > r0 && STAIR_OPEN_R_OUT < r1) radii.push(STAIR_OPEN_R_OUT);
     }
-    const cPos = geo.attributes.position;
-    const cUv = geo.attributes.uv;
-    for (let i = 0; i < cPos.count; i++) {
-      cUv.setXY(i, (cPos.getX(i) / (maxR * 2)) + 0.5, (cPos.getY(i) / (maxR * 2)) + 0.5);
+    radii.push(r1);
+    const pos = [];
+    const nor = [];
+    const uv = [];
+    const vert = (r, a) => {
+      pos.push(Math.sin(a) * r, 0, Math.cos(a) * r);
+      nor.push(0, -1, 0);
+      uv.push((a / (Math.PI * 2)) * FAN_PLEATS, (r - r0) / (r1 - r0));
+    };
+    for (let k = 0; k < radii.length - 1; k++) {
+      const ra = radii[k];
+      const rb = radii[k + 1];
+      const inStairRing = stairSpec && ra >= STAIR_OPEN_R_IN && rb <= STAIR_OPEN_R_OUT;
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        if (inStairRing && angleInStairOpening((a0 + a1) * 0.5, stairSpec)) continue;
+        // Wound so that the face is seen from below
+        vert(ra, a0); vert(rb, a1); vert(rb, a0);
+        vert(ra, a0); vert(ra, a1); vert(rb, a1);
+      }
     }
-    geo.rotateX(Math.PI / 2);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     return geo;
   }
 
@@ -547,7 +495,6 @@ export function buildMainBuilding(materials) {
   }
 
   const slabGeo = makeSlabGeoWithStairHole(null);
-  const ceilGeo = makeCeilGeoWithStairHole(null);
 
   const pedestalGeo = new THREE.CylinderGeometry(0.55, 0.62, 0.92, 16);
   const partitionGeo = new THREE.BoxGeometry(1.78, 1.88, 0.14);
@@ -593,24 +540,39 @@ export function buildMainBuilding(materials) {
     roughness: 0.22,
   });
 
-  const ceilRibLen = (DIM.CYL_INNER_RADIUS - 0.25) - (DIM.CORE_RADIUS + 0.25);
-  const ceilRibMid = (DIM.CYL_INNER_RADIUS + DIM.CORE_RADIUS) * 0.5;
-  const ceilRibGeo = new THREE.BoxGeometry(0.045, 0.12, ceilRibLen);
-  const ceilRibInst = new THREE.InstancedMesh(ceilRibGeo, materials.stainless, 9 * 24);
-  // F-25: 4 concentric 3D aluminum louver rings per floor (36 total in 4 instanced draw calls)
-  const louverRadii = [3.05, 4.15, 5.25, 6.22];
-  const ceilRingInsts = louverRadii.map((lr) => new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(lr, lr, 0.10, 48, 1, true),
-    materials.stainless,
-    9
-  ));
+  // F-41 / F-42: luminous ceilings read from the Jan 1963 photo.
+  // 1F-3F, 5F, 7F, 9F: one pleated fan from the core to the glass, with a lit vertical rim at the glass.
+  // 4F, 6F, 8F: a smaller fan disc hung lower, with its own lit rim and six light boxes with dark slots.
+  const CEIL_DROP = 0.22;
+  const FAN_R0 = DIM.CORE_RADIUS + 0.02;
+  const FAN_R1 = DIM.CYL_INNER_RADIUS - 0.06;
+  const DISC_R = 5.50;
+  const DISC_DROP = 0.58;
+  const LINE_BOTTOM = DIM.SLAB_THICKNESS - DIM.FLOOR_LINE_HEIGHT; // above FLOOR_Y; the lit rim reaches up to it
   const floorCeilTints = [
-    0xffdfa0, 0xffe2a8, 0xffe0a2, // 1F-3F San-ai retail (slightly warmer)
-    0xffe8ba, 0xffe6b2, 0xffead0, // 4F-6F Mitsubishi Electric showroom
-    0xffe7b6, 0xffe4ae, 0xffeac4, // 7F-9F Mitsubishi Sky Ring
+    0xfff0d4, 0xfff0d4, 0xfff0d4, // 1F-3F San-ai shops
+    0xfff2da, 0xfff2da, 0xfff2da, // 4F-9F Mitsubishi Electric showrooms
+    0xfff2da, 0xfff2da, 0xfff2da,
   ];
+  const ceilPlainMat = new THREE.MeshStandardMaterial({
+    color: 0xe9e3d6,
+    roughness: 0.85,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+  const fanFullGeo = makeFanCeilingGeo(FAN_R0, FAN_R1, null);
+  const annulusGeo = new THREE.RingGeometry(DISC_R - 0.02, FAN_R1, 72, 1);
+  annulusGeo.rotateX(Math.PI / 2);
+  const discRimGeo = new THREE.CylinderGeometry(DISC_R, DISC_R, DISC_DROP - CEIL_DROP, 72, 1, true);
+  const slotBoxGeo = new THREE.BoxGeometry(1.45, 0.34, 0.46);
+  const slotHoleGeo = new THREE.BoxGeometry(0.98, 0.10, 0.02);
+  const slotHoleInst = new THREE.InstancedMesh(slotHoleGeo, materials.darkMetal, 3 * 6);
+  const ventInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.02, 0.24), materials.darkMetal, 3 * 6);
+  const sanAiBandTex = createSanAiBandTexture();
+  const liftCanopyGeo = new THREE.BoxGeometry(3.10, 0.20, 0.86);
+  let slotIdx = 0;
+  let ventIdx = 0;
   const dummy = new THREE.Object3D();
-  let ribIdx = 0;
 
   for (let f = 0; f < 9; f++) {
     const yBot = DIM.FLOOR_Y[f];
@@ -625,125 +587,118 @@ export function buildMainBuilding(materials) {
     slab.receiveShadow = true;
     root.add(slab);
 
-    // 1F (f === 0) spandrel & flashings skip main entrance (bays 23,0: -15..+15 deg) & sub-entrance (bay 20: -60..-45 deg)
-    const entSkipArcs = f === 0
+    // F-40: the glass runs from floor to ceiling. Only a thin dark line marks each floor edge.
+    // 1F keeps a low base rail that skips the main entrance (-15..+15 deg) & sub-entrance (-60..-45 deg).
+    const lineArcs = f === 0
       ? [
           { start: Math.PI / 12, len: (Math.PI * 19) / 12, segs: 40 },
           { start: -Math.PI / 4, len: Math.PI / 6, segs: 8 },
         ]
-      : [{ start: 0, len: Math.PI * 2, segs: 48 }];
-
-    for (const arc of entSkipArcs) {
-      const spandrelGeo = new THREE.CylinderGeometry(
-        DIM.CYL_RADIUS + 0.025,
-        DIM.CYL_RADIUS + 0.025,
-        DIM.SPANDREL_HEIGHT,
-        arc.segs,
-        1,
-        true,
-        arc.start,
-        arc.len
+      : [{ start: 0, len: Math.PI * 2, segs: 72 }];
+    const lineBot = f === 0 ? 0 : LINE_BOTTOM;
+    for (const arc of lineArcs) {
+      const lineH = DIM.SLAB_THICKNESS - lineBot;
+      const line = new THREE.Mesh(
+        new THREE.CylinderGeometry(
+          DIM.CYL_RADIUS + 0.03, DIM.CYL_RADIUS + 0.03, lineH, arc.segs, 1, true, arc.start, arc.len
+        ),
+        materials.floorLineMat
       );
-      const spandrel = new THREE.Mesh(spandrelGeo, materials.spandrelMat);
-      spandrel.position.y = yBot + DIM.SPANDREL_HEIGHT * 0.5;
-      root.add(spandrel);
-
-      if (f === 0) {
-        // Partial arc flashing rings for 1F
-        const fPts = [];
-        for (let s = 0; s <= arc.segs; s++) {
-          const th = arc.start + (s / arc.segs) * arc.len;
-          fPts.push(new THREE.Vector3(Math.sin(th) * (DIM.CYL_RADIUS + 0.055), 0, Math.cos(th) * (DIM.CYL_RADIUS + 0.055)));
-        }
-        const arcFlashGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fPts), arc.segs, 0.028, 6, false);
-        const flashTop = new THREE.Mesh(arcFlashGeo, materials.stainless);
-        flashTop.position.y = yBot + DIM.SPANDREL_HEIGHT;
-        const flashBot = new THREE.Mesh(arcFlashGeo, materials.stainless);
-        flashBot.position.y = yBot + 0.03;
-        root.add(flashTop, flashBot);
-      }
-    }
-    if (f > 0) {
-      const flashGeo = new THREE.TorusGeometry(DIM.CYL_RADIUS + 0.055, 0.028, 6, 64);
-      flashGeo.rotateX(Math.PI / 2);
-      const flashTop = new THREE.Mesh(flashGeo, materials.stainless);
-      flashTop.position.y = yBot + DIM.SPANDREL_HEIGHT;
-      const flashBot = new THREE.Mesh(flashGeo, materials.stainless);
-      flashBot.position.y = yBot + 0.03;
-      root.add(flashTop, flashBot);
+      line.position.y = yBot + lineBot + lineH * 0.5;
+      root.add(line);
     }
 
-    const ceilMat = new THREE.MeshStandardMaterial({
-      color: 0xfff7e4,
-      map: materials.luminousCeilingTex,
-      emissive: new THREE.Color(floorCeilTints[f]),
-      emissiveMap: materials.luminousCeilingTex,
-      emissiveIntensity: 0.92,
-      roughness: 0.32,
-      side: THREE.DoubleSide,
-    });
-    floorCeilings.push(ceilMat);
+    // Lit materials of this floor (own instances, so that each floor can be switched by itself)
+    const lampMat = (opts, base) => {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xfff7e4,
+        emissive: new THREE.Color(floorCeilTints[f]),
+        emissiveIntensity: base,
+        roughness: 0.45,
+        side: THREE.DoubleSide,
+        ...opts,
+      });
+      floorLamps[f].push({ mat, base });
+      floorGlow.exclude(mat);
+      return mat;
+    };
+    const fanMat = lampMat({ map: materials.luminousCeilingTex, emissiveMap: materials.luminousCeilingTex }, 1.25);
+    const rimMat = lampMat({ map: materials.luminousRimTex, emissiveMap: materials.luminousRimTex }, 1.45);
 
-    // Lower floors of duplex pairs (4F=3, 6F=5, 8F=7) get a matching stair-well ceiling opening
-    const lowerStairSpec = DUPLEX_STAIRS[f] || null;
-    const floorCeilGeo = lowerStairSpec ? makeCeilGeoWithStairHole(lowerStairSpec) : ceilGeo;
-    const ceilMesh = new THREE.Mesh(floorCeilGeo, ceilMat);
-    ceilMesh.position.y = yTop - 0.22;
-    root.add(ceilMesh);
+    // Lit canopy box over the lift portal (F-43)
+    const liftCanopy = new THREE.Mesh(liftCanopyGeo, lampMat({}, 1.1));
+    liftCanopy.position.set(0, yBot + DIM.SLAB_THICKNESS + 2.40, PORTAL_Z + 0.14);
+    root.add(liftCanopy);
 
-    const rimCeilGeo = new THREE.CylinderGeometry(
-      DIM.CYL_INNER_RADIUS - 0.14,
-      DIM.CYL_INNER_RADIUS - 0.14,
-      0.26,
-      48,
-      1,
-      true
-    );
-    const rimCeil = new THREE.Mesh(rimCeilGeo, ceilMat);
-    rimCeil.position.y = yTop - 0.35;
-    root.add(rimCeil);
+    const bandH = DIM.LIT_BAND_HEIGHTS[f] ?? 0;
+    const lowerStairSpec = DUPLEX_STAIRS[f] || null; // 4F, 6F, 8F open up to the floor above
+    const rimTop = f < 8 ? yTop + LINE_BOTTOM : DIM.BUILDING_HEIGHT - 0.06;
+    let ceilY = yTop - CEIL_DROP;
 
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
-      if (angleInStairOpening(a, lowerStairSpec)) {
-        // Shorten ceiling rib to outer portion beyond stair well (r = 3.82 .. CYL_INNER_RADIUS - 0.25)
-        const outerLen = (DIM.CYL_INNER_RADIUS - 0.25) - (STAIR_OPEN_R_OUT + 0.04);
-        const outerMid = (DIM.CYL_INNER_RADIUS - 0.25 + STAIR_OPEN_R_OUT + 0.04) * 0.5;
-        dummy.position.set(Math.sin(a) * outerMid, yTop - 0.27, Math.cos(a) * outerMid);
-        dummy.rotation.set(0, a, 0);
-        dummy.scale.set(1, 1, outerLen / ceilRibLen);
-      } else {
-        dummy.position.set(Math.sin(a) * ceilRibMid, yTop - 0.27, Math.cos(a) * ceilRibMid);
+    if (lowerStairSpec) {
+      const annulus = new THREE.Mesh(annulusGeo, ceilPlainMat);
+      annulus.position.y = ceilY;
+      const edge = new THREE.Mesh(
+        new THREE.CylinderGeometry(DIM.CYL_INNER_RADIUS + 0.03, DIM.CYL_INNER_RADIUS + 0.03, rimTop - ceilY, 72, 1, true),
+        ceilPlainMat
+      );
+      edge.position.y = (rimTop + ceilY) * 0.5;
+      const discRim = new THREE.Mesh(discRimGeo, rimMat);
+      discRim.position.y = yTop - (CEIL_DROP + DISC_DROP) * 0.5;
+      ceilY = yTop - DISC_DROP;
+      const disc = new THREE.Mesh(makeFanCeilingGeo(FAN_R0, DISC_R, lowerStairSpec), fanMat);
+      disc.position.y = ceilY;
+      root.add(annulus, edge, discRim, disc);
+
+      const boxInst = new THREE.InstancedMesh(slotBoxGeo, rimMat, 6);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
         dummy.rotation.set(0, a, 0);
         dummy.scale.set(1, 1, 1);
-      }
-      dummy.updateMatrix();
-      ceilRibInst.setMatrixAt(ribIdx++, dummy.matrix);
-    }
-    for (let rIdx = 0; rIdx < ceilRingInsts.length; rIdx++) {
-      const lr = louverRadii[rIdx];
-      if (lowerStairSpec && lr >= STAIR_OPEN_R_IN && lr <= STAIR_OPEN_R_OUT) {
-        // Hide full ring instance and place an open arc skipping the stair opening
-        dummy.position.set(0, -100, 0);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(0, 0, 0);
+        dummy.position.set(Math.sin(a) * (DISC_R + 0.10), yTop - 0.42, Math.cos(a) * (DISC_R + 0.10));
         dummy.updateMatrix();
-        ceilRingInsts[rIdx].setMatrixAt(f, dummy.matrix);
+        boxInst.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(Math.sin(a) * (DISC_R + 0.335), yTop - 0.38, Math.cos(a) * (DISC_R + 0.335));
+        dummy.updateMatrix();
+        slotHoleInst.setMatrixAt(slotIdx++, dummy.matrix);
+      }
+      boxInst.instanceMatrix.needsUpdate = true;
+      root.add(boxInst);
+    } else {
+      // F-44: lit white band under the 2F, 3F and 4F slabs; plain lit rim on the showroom floors
+      const rimBottom = bandH > 0 ? yTop - bandH : yTop - 0.46;
+      if (bandH > 0) ceilY = rimBottom + 0.02;
+      const bandTex = f === 2 ? sanAiBandTex : materials.luminousRimTex;
+      const bandMat = bandH > 0 ? lampMat({ map: bandTex, emissiveMap: bandTex }, 1.5) : rimMat;
+      const rim = new THREE.Mesh(
+        // theta starts at the back so that the band lettering is centred on the front
+        new THREE.CylinderGeometry(
+          DIM.CYL_INNER_RADIUS + 0.06, DIM.CYL_INNER_RADIUS + 0.06, rimTop - rimBottom, 96, 1, true, -Math.PI, Math.PI * 2
+        ),
+        bandMat
+      );
+      rim.position.y = (rimTop + rimBottom) * 0.5;
+      const fan = new THREE.Mesh(fanFullGeo, fanMat);
+      fan.position.y = ceilY;
+      root.add(rim, fan);
 
-        const openStart = lowerStairSpec.startAngle + lowerStairSpec.sweep + STAIR_OPEN_PAD;
-        const openLen = Math.PI * 2 - (lowerStairSpec.sweep + STAIR_OPEN_PAD * 2);
-        const partRing = new THREE.Mesh(
-          new THREE.CylinderGeometry(lr, lr, 0.10, 44, 1, true, openStart, openLen),
-          materials.stainless
+      if (bandH > 0) {
+        // Thin frame under the band, seen as the top edge of the glass below
+        const bandFrame = new THREE.Mesh(
+          new THREE.CylinderGeometry(DIM.CYL_INNER_RADIUS + 0.07, DIM.CYL_INNER_RADIUS + 0.07, f === 2 ? 0.10 : 0.04, 96, 1, true),
+          materials.floorLineMat
         );
-        partRing.position.y = yTop - 0.27;
-        root.add(partRing);
+        bandFrame.position.y = rimBottom;
+        root.add(bandFrame);
       } else {
-        dummy.position.set(0, yTop - 0.27, 0);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        ceilRingInsts[rIdx].setMatrixAt(f, dummy.matrix);
+        for (let i = 0; i < 6; i++) {
+          const a = ((i + 0.5) / 6) * Math.PI * 2;
+          dummy.rotation.set(0, a, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.position.set(Math.sin(a) * 5.95, ceilY - 0.012, Math.cos(a) * 5.95);
+          dummy.updateMatrix();
+          ventInst.setMatrixAt(ventIdx++, dummy.matrix);
+        }
       }
     }
 
@@ -752,17 +707,20 @@ export function buildMainBuilding(materials) {
 
     if (f === 0) {
       // 1F (F-28): San-ai Cosmetics — Iconic central donut showcase + Shiseido & Max Factor circular counters
-      const counterBaseGeo = new THREE.TorusGeometry(3.55, 0.40, 10, 36);
+      const COUNTER_R = 4.10; // clear of the wider core; open in front of the lift portal
+      const COUNTER_GAP = 0.95;
+      const COUNTER_ARC = Math.PI * 2 - COUNTER_GAP;
+      const counterBaseGeo = new THREE.TorusGeometry(COUNTER_R, 0.40, 10, 36, COUNTER_ARC);
       counterBaseGeo.rotateX(Math.PI / 2);
+      counterBaseGeo.rotateY(-Math.PI / 2 - COUNTER_GAP / 2);
       const counterBase = new THREE.Mesh(counterBaseGeo, fixtureMat);
       counterBase.position.y = 0.40;
       floorGroup.add(counterBase);
 
-      const vitrineRing = new THREE.Mesh(
-        new THREE.TorusGeometry(3.55, 0.22, 8, 36),
-        showcaseGlowMat
-      );
-      vitrineRing.rotation.x = Math.PI / 2;
+      const vitrineGeo = new THREE.TorusGeometry(COUNTER_R, 0.22, 8, 36, COUNTER_ARC);
+      vitrineGeo.rotateX(Math.PI / 2);
+      vitrineGeo.rotateY(-Math.PI / 2 - COUNTER_GAP / 2);
+      const vitrineRing = new THREE.Mesh(vitrineGeo, showcaseGlowMat);
       vitrineRing.position.y = 0.88;
       floorGroup.add(vitrineRing);
 
@@ -770,8 +728,8 @@ export function buildMainBuilding(materials) {
       const bottleGeo = new THREE.CylinderGeometry(0.036, 0.044, 0.18, 6);
       const bottleInst = new THREE.InstancedMesh(bottleGeo, materials.koiKorinBronze, 36);
       for (let b = 0; b < 36; b++) {
-        const ba = (b / 36) * Math.PI * 2;
-        const br = 3.55 + ((b % 3) - 1) * 0.14;
+        const ba = COUNTER_GAP / 2 + 0.06 + (b / 35) * (COUNTER_ARC - 0.12);
+        const br = COUNTER_R + ((b % 3) - 1) * 0.14;
         dummy.position.set(Math.sin(ba) * br, 1.08, Math.cos(ba) * br);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 0.8 + (b % 3) * 0.22, 1);
@@ -864,12 +822,12 @@ export function buildMainBuilding(materials) {
       }
       const spotTrack = new THREE.Mesh(new THREE.TorusGeometry(4.75, 0.025, 6, 48), materials.darkMetal);
       spotTrack.rotation.x = Math.PI / 2;
-      spotTrack.position.y = floorH - 0.68;
+      spotTrack.position.y = ceilY - yBot - DIM.SLAB_THICKNESS - 0.20;
       floorGroup.add(spotTrack);
     } else if (f === 3 || f === 4) {
       // 4F–5F (F-28): Mitsubishi Electric Sky Ring — Heavy Electric, Refrigerators, Washers, Fans & Air-Con
       if (f === 3) {
-        floorGroup.add(createCurvedInnerStair(floorH, -Math.PI * 0.42, materials, stairGlowMat));
+        floorGroup.add(createCurvedInnerStair(floorH, DUPLEX_STAIRS[3].startAngle, materials, stairGlowMat));
         // Heavy-electric turbine/generator showcase model on plinth
         const genBase = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.32, 1.45), fixtureMat);
         genBase.position.set(3.8, 0.16, 2.35);
@@ -935,7 +893,7 @@ export function buildMainBuilding(materials) {
     } else if (f === 5 || f === 6) {
       // 6F–7F (F-28): Mitsubishi Electric Sky Ring — Diatone Hi-Fi Audio (6F) & CRT TV Showroom (7F)
       if (f === 5) {
-        floorGroup.add(createCurvedInnerStair(floorH, Math.PI * 0.12, materials, stairGlowMat));
+        floorGroup.add(createCurvedInnerStair(floorH, DUPLEX_STAIRS[5].startAngle, materials, stairGlowMat));
         // 6F: Diatone walnut stereo consoles & floor-standing speaker pairs
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * Math.PI * 2 + 0.45;
@@ -968,7 +926,7 @@ export function buildMainBuilding(materials) {
       }
     } else if (f === 7) {
       // 8F (F-28): Mitsubishi Sky Ring Café & Lounge
-      floorGroup.add(createCurvedInnerStair(floorH, -Math.PI * 0.22, materials, stairGlowMat));
+      floorGroup.add(createCurvedInnerStair(floorH, DUPLEX_STAIRS[7].startAngle, materials, stairGlowMat));
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
         const tx = Math.sin(a) * 5.25;
@@ -1005,12 +963,9 @@ export function buildMainBuilding(materials) {
 
     root.add(floorGroup);
   }
-  ceilRibInst.instanceMatrix.needsUpdate = true;
-  root.add(ceilRibInst);
-  for (const ringInst of ceilRingInsts) {
-    ringInst.instanceMatrix.needsUpdate = true;
-    root.add(ringInst);
-  }
+  slotHoleInst.instanceMatrix.needsUpdate = true;
+  ventInst.instanceMatrix.needsUpdate = true;
+  root.add(slotHoleInst, ventInst);
 
   // F-26: Kiyoshi Ichimura's Metal-Cord "Sudare" Curtains & Perimeter Fall-Protection Guardrails (2F..9F)
   const guardR = DIM.CYL_INNER_RADIUS - 0.42;
@@ -1025,6 +980,15 @@ export function buildMainBuilding(materials) {
 
   // Keep sudare cords clear of perimeter HVAC grilles (r = 6.53..6.75 m) & guardrails (6.40 m)
   const sudareR = DIM.CYL_INNER_RADIUS - 0.31;
+  // Behind the core the cords hang closed: on the Jan 1963 photo the rooms read as pale, finely lined
+  // surfaces beside the core, not as a view through to the night sky. [ASSUMED arc: 105 - 255 deg]
+  const backCurtainMat = new THREE.MeshStandardMaterial({
+    color: 0xc4bcac,
+    map: materials.coreRibTex,
+    roughness: 0.8,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
   const sudareCordGeo = new THREE.CylinderGeometry(0.008, 0.008, 1.0, 4);
   const sudareTrackGeo = new THREE.TorusGeometry(sudareR, 0.018, 6, 64);
   sudareTrackGeo.rotateX(Math.PI / 2);
@@ -1038,7 +1002,7 @@ export function buildMainBuilding(materials) {
   for (let f = 1; f < 9; f++) {
     const fIdx = f - 1;
     const yBase = DIM.FLOOR_Y[f] + DIM.SLAB_THICKNESS;
-    const yCeil = DIM.FLOOR_Y[f + 1] - 0.34;
+    const yCeil = DIM.FLOOR_Y[f + 1] - Math.max(0.34, DIM.LIT_BAND_HEIGHTS[f] ?? 0);
     const cordH = yCeil - (yBase + 0.18);
 
     dummy.scale.set(1, 1, 1);
@@ -1064,6 +1028,13 @@ export function buildMainBuilding(materials) {
       guardPostInst.setMatrixAt(gpIdx++, dummy.matrix);
     }
 
+    const backCurtain = new THREE.Mesh(
+      new THREE.CylinderGeometry(sudareR, sudareR, cordH, 40, 1, true, (Math.PI * 105) / 180, (Math.PI * 150) / 180),
+      backCurtainMat
+    );
+    backCurtain.position.y = yBase + 0.18 + cordH * 0.5;
+    root.add(backCurtain);
+
     // 6 partially drawn metal-cord sudare curtain swags rotated naturally per floor
     const floorPhase = f * 0.42;
     for (let swag = 0; swag < 6; swag++) {
@@ -1085,17 +1056,18 @@ export function buildMainBuilding(materials) {
   sudareCordInst.instanceMatrix.needsUpdate = true;
   root.add(guardTopInst, guardMidInst, guardPostInst, sudareTrackInst, sudareCordInst);
 
+  // F-42: thin roof edge above the 9F ceiling. The former 0.45 m slab (30.63 - 31.08 m) hid that ceiling.
   const roofSlab = new THREE.Mesh(
-    new THREE.CylinderGeometry(DIM.CYL_RADIUS + 0.06, DIM.CYL_RADIUS + 0.06, 0.45, 64),
-    materials.spandrelMat
+    new THREE.CylinderGeometry(DIM.CYL_RADIUS + 0.06, DIM.CYL_RADIUS + 0.06, 0.14, 72),
+    materials.floorLineMat
   );
-  roofSlab.position.y = DIM.BUILDING_HEIGHT - 0.15;
+  roofSlab.position.y = DIM.BUILDING_HEIGHT + 0.01;
   root.add(roofSlab);
 
   // 3. 24-Bay Curved Glass Curtain Wall & Compound T-Fin Mullions
   // 24-bay aligned curved glass (18 front tempered bays + 6 rear Shinko wired bays, F-07)
   // Upper floors (2F..9F): continuous front curved glass
-  const upperH = (DIM.BUILDING_HEIGHT - 0.2) - DIM.FLOOR_Y[1];
+  const upperH = (DIM.BUILDING_HEIGHT - 0.06) - DIM.FLOOR_Y[1];
   const frontGlassGeo = new THREE.CylinderGeometry(
     DIM.CYL_GLASS_RADIUS,
     DIM.CYL_GLASS_RADIUS,
@@ -1147,7 +1119,7 @@ export function buildMainBuilding(materials) {
   const rearGlassGeo = new THREE.CylinderGeometry(
     DIM.CYL_GLASS_RADIUS,
     DIM.CYL_GLASS_RADIUS,
-    DIM.BUILDING_HEIGHT - 0.4,
+    DIM.BUILDING_HEIGHT - 0.26,
     18,
     9,
     true,
@@ -1155,7 +1127,7 @@ export function buildMainBuilding(materials) {
     Math.PI * 0.5
   );
   const rearGlass = new THREE.Mesh(rearGlassGeo, materials.wireGlassCurtain);
-  rearGlass.position.y = DIM.BUILDING_HEIGHT / 2;
+  rearGlass.position.y = 0.2 + (DIM.BUILDING_HEIGHT - 0.26) / 2;
   rearGlass.renderOrder = 2;
   root.add(rearGlass);
 
@@ -1176,8 +1148,8 @@ export function buildMainBuilding(materials) {
     const sinA = Math.sin(a);
     const cosA = Math.cos(a);
 
-    // Mullion i = 0 (a = 0 deg) starts above 1F main entrance portal (y = FLOOR_Y[1])
-    const mYBot = i === 0 ? DIM.FLOOR_Y[1] : 0;
+    // Mullion i = 0 (a = 0 deg) starts at the top of the 1F entrance sign
+    const mYBot = i === 0 ? 3.57 : 0;
     const mScaleY = (DIM.BUILDING_HEIGHT - mYBot) / DIM.BUILDING_HEIGHT;
     const mCenterY = (DIM.BUILDING_HEIGHT + mYBot) * 0.5;
 
@@ -1206,62 +1178,6 @@ export function buildMainBuilding(materials) {
   mGaskInst.instanceMatrix.needsUpdate = true;
   mNoseInst.instanceMatrix.needsUpdate = true;
   root.add(mCoreInst, mFinInst, mGaskInst, mNoseInst);
-
-  // Horizontal mid-floor transoms & sloped stainless water-drip sill flashings (水切り, F-21a)
-  const dripMat = materials.stainless.clone();
-  dripMat.side = THREE.DoubleSide;
-  const transomGeo = new THREE.TorusGeometry(DIM.CYL_RADIUS + 0.02, 0.030, 6, 64);
-  transomGeo.rotateX(Math.PI / 2);
-  const dripRingGeo = new THREE.CylinderGeometry(
-    DIM.CYL_RADIUS + 0.04,
-    DIM.CYL_RADIUS + 0.115,
-    0.048,
-    64,
-    1,
-    true
-  );
-  // Full 360-deg transoms & drips for 2F..9F (8 floors); 1F uses entrance-cleared arcs
-  // Positioned at +0.056 above spandrel top so drip clears flashTop (+0.028) without interpenetration
-  const transomInst = new THREE.InstancedMesh(transomGeo, materials.stainless, 8);
-  const dripInst = new THREE.InstancedMesh(dripRingGeo, dripMat, 8);
-  for (let f = 1; f < 9; f++) {
-    const yMid = DIM.FLOOR_Y[f] + (DIM.FLOOR_Y[f + 1] - DIM.FLOOR_Y[f]) * 0.52;
-    dummy.position.set(0, yMid, 0);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    transomInst.setMatrixAt(f - 1, dummy.matrix);
-
-    dummy.position.set(0, DIM.FLOOR_Y[f] + DIM.SPANDREL_HEIGHT + 0.056, 0);
-    dummy.updateMatrix();
-    dripInst.setMatrixAt(f - 1, dummy.matrix);
-  }
-  transomInst.instanceMatrix.needsUpdate = true;
-  dripInst.instanceMatrix.needsUpdate = true;
-  root.add(transomInst, dripInst);
-
-  // 1F partial drip & transom arcs skipping main entrance (-15..+15 deg) & sub-entrance (-60..-45 deg)
-  const y1fMid = DIM.FLOOR_Y[0] + (DIM.FLOOR_Y[1] - DIM.FLOOR_Y[0]) * 0.52;
-  for (const arc of [
-    { start: Math.PI / 12, len: (Math.PI * 19) / 12, segs: 40 },
-    { start: -Math.PI / 4, len: Math.PI / 6, segs: 8 },
-  ]) {
-    const drip1f = new THREE.Mesh(
-      new THREE.CylinderGeometry(DIM.CYL_RADIUS + 0.04, DIM.CYL_RADIUS + 0.115, 0.048, arc.segs, 1, true, arc.start, arc.len),
-      dripMat
-    );
-    drip1f.position.y = DIM.FLOOR_Y[0] + DIM.SPANDREL_HEIGHT + 0.056;
-    const tPts = [];
-    for (let s = 0; s <= arc.segs; s++) {
-      const th = arc.start + (s / arc.segs) * arc.len;
-      tPts.push(new THREE.Vector3(Math.sin(th) * (DIM.CYL_RADIUS + 0.02), y1fMid, Math.cos(th) * (DIM.CYL_RADIUS + 0.02)));
-    }
-    const trans1f = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tPts), arc.segs, 0.030, 6, false),
-      materials.stainless
-    );
-    root.add(drip1f, trans1f);
-  }
 
   // F-21b: 24-Segment Precast Concrete (PC) Slab Radial Joints (PC24分割スラブ目地)
   const slabJointRIn = DIM.CORE_RADIUS + 0.02;
@@ -1516,15 +1432,15 @@ export function buildMainBuilding(materials) {
     tenantSignMats.push(tMat);
     const tGroup = new THREE.Group();
     const tr = DIM.CYL_INNER_RADIUS - 0.32;
-    tGroup.position.set(Math.sin(ts.ang) * tr, 2.86, Math.cos(ts.ang) * tr);
+    tGroup.position.set(Math.sin(ts.ang) * tr, 2.62, Math.cos(ts.ang) * tr);
     tGroup.rotation.y = ts.ang;
     const tBox = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.48, 0.12), materials.stainless);
     const tFace = new THREE.Mesh(new THREE.PlaneGeometry(2.06, 0.42), tMat);
     tFace.position.z = 0.065;
     // Two slim stainless ceiling hanger rods
     for (const hx of [-0.82, 0.82]) {
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.92, 6), materials.stainless);
-      rod.position.set(hx, 0.68, 0);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.24, 6), materials.stainless);
+      rod.position.set(hx, 0.36, 0);
       tGroup.add(rod);
     }
     tGroup.add(tBox, tFace);
@@ -1533,10 +1449,10 @@ export function buildMainBuilding(materials) {
 
   // 4. "4"-Shaped Site Base & 4-Story Folding-Screen Wing Walls ("コイコリン" 壁面・高さ 14.4 m / 4F)
   // Grounded directly in the 60th-anniversary book (7.pdf p.5 & 4.pdf aerial):
-  // - Reaches top of 4F (y = 14.4 m), half-opened backward like a folding screen (±30 deg).
+  // - Reaches into the 4F storey (y = 14.4 m), half-opened backward like a folding screen (±30 deg).
   // - Sculpted bronze irregular frames (ブロンズの変形枠) inlaid with 3D glossy black convex mirrors (黒の凸面鏡).
-  // - Triangular cantilevered canopy fin at 3F-4F boundary (y = 11.1 m = 4F "second ground" slab).
-  const wingH = DIM.WING_HEIGHT; // 14.4 m (top of 4F!)
+  // - Triangular cantilevered canopy fin at 3F-4F boundary (just above y = 11.9 m = 4F "second ground" slab).
+  const wingH = DIM.WING_HEIGHT; // 14.4 m
   const wingLen = DIM.WING_LENGTH;
   const wingThk = DIM.WING_THICKNESS;
   const wingAng = DIM.WING_ANGLE; // 0.52 rad (30 deg swept back, matching aerial 4.pdf)
@@ -1591,7 +1507,7 @@ export function buildMainBuilding(materials) {
     wall.receiveShadow = true;
     wg.add(wall);
 
-    // Top bronze parapet coping at 4F roof line (y = 14.46 m), inset to clear curved curtain glass
+    // Top bronze parapet coping on the wing top (y = 14.46 m), inset to clear curved curtain glass
     const copingInset = 0.56;
     const copingLen = (wingLen + 0.07) - copingInset;
     const coping = new THREE.Mesh(
@@ -1701,7 +1617,7 @@ export function buildMainBuilding(materials) {
     mirrorInst.instanceMatrix.needsUpdate = true;
     wg.add(mirrorInst);
 
-    // Bold triangular cantilevered canopy fin at 3F-4F boundary (y = 11.1 m = 4F "second ground" slab!)
+    // Bold triangular cantilevered canopy fin at 3F-4F boundary (just above y = 11.9 m = 4F "second ground" slab!)
     // Matches 7.pdf opening night (3 stories below canopy, 1 story of bronze-mirror wing above to 4F!)
     const canopy = createTriangularCanopy(dir * (wingLen * 0.90), 2.55, 0.40, materials.rearStone);
     canopy.position.set(0, DIM.FLOOR_Y[3] + 0.20, 0.02);
@@ -1838,7 +1754,7 @@ export function buildMainBuilding(materials) {
 
   // 5. 3F-4F Sky Clock (リコー時計 スカイクロック)
   // Perched upright ON TOP of the 3F-4F triangular canopy (canopy top y = 11.30 m, clock center y = 12.50 m),
-  // backed by the 4th-floor tier (11.1..14.4 m) of the right bronze-mirror wing wall,
+  // backed by the 4th-floor tier (11.9..14.4 m) of the right bronze-mirror wing wall,
   // angled at +30 deg toward Harumi-dori & Wako (matching 7.pdf top-right & 4.pdf aerial!).
   const skyClockGroup = new THREE.Group();
   skyClockGroup.position.set(1.85, DIM.FLOOR_Y[3] + 1.40, 0.62);
@@ -2358,30 +2274,18 @@ export function buildMainBuilding(materials) {
 
   root.add(rearWing);
 
-  // Warm interior point lights
-  const warmLightLow = new THREE.PointLight(0xffd28c, 26.0, 22, 2.0);
-  warmLightLow.position.set(0, 5.5, 5.4);
-  root.add(warmLightLow);
-  interiorLights.push(warmLightLow);
-
-  const warmLightHigh = new THREE.PointLight(0xffd699, 20.0, 24, 2.0);
-  warmLightHigh.position.set(0, 21.0, 5.4);
-  root.add(warmLightHigh);
-  interiorLights.push(warmLightHigh);
+  // F-41: room light is computed in the surface shaders (see createFloorGlow), not with point lights
+  floorGlow.attachTo(root);
 
   function setFloorBrightness(floorIndex, factor) {
-    const m = floorCeilings[floorIndex];
-    if (!m) return;
-    m.emissiveIntensity = 0.92 * factor;
+    const lamps = floorLamps[floorIndex];
+    if (!lamps) return;
+    for (const { mat, base } of lamps) mat.emissiveIntensity = base * factor;
+    floorGlow.setFloor(floorIndex, factor);
   }
 
   function setAllFloorsBrightness(factor) {
-    for (let i = 0; i < floorCeilings.length; i++) {
-      floorCeilings[i].emissiveIntensity = 0.92 * factor;
-    }
-    interiorLights.forEach((l, idx) => {
-      l.intensity = (idx === 0 ? 26.0 : 20.0) * factor;
-    });
+    for (let i = 0; i < floorLamps.length; i++) setFloorBrightness(i, factor);
     clockRimMat.emissiveIntensity = 0.72 * factor;
     ricohLetterMat.emissiveIntensity = 0.10 * factor;
     dialLampLensMat.emissiveIntensity = 1.35 * factor;
@@ -2434,6 +2338,7 @@ export function buildMainBuilding(materials) {
 
   return {
     group: root,
+    attachGlowTo: floorGlow.attachTo,
     setFloorBrightness,
     setAllFloorsBrightness,
     setFlagsVisible,

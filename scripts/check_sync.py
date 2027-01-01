@@ -89,6 +89,9 @@ def parse_js_dim_numbers(constants_src: str) -> dict:
     if floor_match:
         nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", floor_match.group(1))]
         dims["FLOOR_Y"] = nums
+    band_match = re.search(r"LIT_BAND_HEIGHTS\s*:\s*\[(.*?)\]", body, re.S)
+    if band_match:
+        dims["LIT_BAND_HEIGHTS"] = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", band_match.group(1))]
     return dims
 
 
@@ -154,6 +157,12 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
                 f"FLOOR_Y mismatch: constants.js={dims.get('FLOOR_Y')} vs build_glb.py={glb_floors}"
             )
 
+    # 1b. Lit white band heights under the 2F, 3F and 4F slabs
+    m_band = re.search(r"lit_band_heights\s*=\s*\[([^\]]+)\]", glb_src)
+    glb_bands = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", m_band.group(1))] if m_band else None
+    if glb_bands is None or glb_bands != dims.get("LIT_BAND_HEIGHTS"):
+        errors.append(f"LIT_BAND_HEIGHTS mismatch: constants.js={dims.get('LIT_BAND_HEIGHTS')} vs build_glb.py={glb_bands}")
+
     # 2. Key scalar dimensions referenced in build_glb.py
     checks = [
         ("BUILDING_HEIGHT", r"add_cylinder\(m_core,\s*\(0\.0,\s*15\.5,\s*0\.0\),\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
@@ -161,10 +170,10 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
         ("CYL_RADIUS", r"ax0,\s*az0\s*=\s*(\d+(?:\.\d+)?)\s*\*\s*math\.sin"),
         ("CYL_INNER_RADIUS", r"add_cylinder\(m_concrete,\s*\(0\.0,\s*yb\s*\+\s*0\.17,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("CYL_GLASS_RADIUS", r"add_cylinder\(m_glass,\s*\(0\.0,\s*[^)]+\),\s*(\d+(?:\.\d+)?)"),
-        ("CYL_GLASS_RADIUS", r"add_cylinder\(m_wire_glass,\s*\(0\.0,\s*15\.5,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
+        ("CYL_GLASS_RADIUS", r"add_cylinder\(m_wire_glass,\s*\(0\.0,\s*15\.57,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("CURTAIN_BAYS", r"# 24 Compound T-Fin[\s\S]*?for i in range\((\d+)\):"),
         ("SLAB_THICKNESS", r"add_cylinder\(m_concrete,\s*\(0\.0,\s*yb\s*\+\s*0\.17,\s*0\.0\),\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
-        ("SPANDREL_HEIGHT", r"add_cylinder\(m_spandrel,\s*\(0\.0,\s*yb\s*\+\s*0\.26,\s*0\.0\),\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
+        ("FLOOR_LINE_HEIGHT", r"add_cylinder\(m_dark,\s*\(0\.0,\s*yb\s*\+\s*0\.24,\s*0\.0\),\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
         ("COLLAR_RADIUS", r"add_cylinder\(m_dark,\s*\(0\.0,\s*32\.1,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("BELT_RADIUS", r"add_cylinder\(m_belt,\s*\(0\.0,\s*34\.15,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("TOWER_BOTTOM", r"drum_bot,\s*drum_top\s*=\s*(\d+(?:\.\d+)?),\s*\d+(?:\.\d+)?"),
@@ -195,8 +204,8 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
         ("REAR_WING_DEPTH", r"add_box\(m_rear_stone,\s*\([^)]+\),\s*\(\d+(?:\.\d+)?,\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)\),\s*rot_y=r_ry"),
     ]
 
-    verified_assertions = 1  # FLOOR_Y
-    verified_keys = {"FLOOR_Y"}
+    verified_assertions = 2  # FLOOR_Y, LIT_BAND_HEIGHTS
+    verified_keys = {"FLOOR_Y", "LIT_BAND_HEIGHTS"}
     for key, regex in checks:
         m = re.search(regex, glb_src)
         if not m:

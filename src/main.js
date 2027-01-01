@@ -18,6 +18,7 @@ function init() {
   const collar = buildCollarAndBelt(materials);
   const neonTower = buildNeonTower(materials);
 
+  building.attachGlowTo(scene); // pavement and sky dome objects already in the scene
   scene.add(building.group);
   scene.add(banners.group);
   scene.add(collar.group);

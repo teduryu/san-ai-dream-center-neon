@@ -111,38 +111,63 @@ def make_belt_png() -> bytes:
 
 
 def make_luminous_ceiling_png() -> bytes:
-    size = 512
-    img = Image.new("RGBA", (size, size), (255, 244, 214, 255))
+    """One pleat of the radial fan ceiling: dark fold at both sides, bright crest in the middle."""
+    w, h = 64, 64
+    x = np.linspace(0.0, 1.0, w)
+    fold = np.interp(x, [0.0, 0.16, 0.42, 0.62, 0.86, 1.0], [0.55, 0.84, 1.0, 1.0, 0.81, 0.55])
+    fall = np.linspace(1.0, 0.86, h)[:, None]
+    v = fold[None, :] * fall
+    rgb = np.stack([v * 255, v * 250, v * 238], axis=-1).clip(0, 255).astype(np.uint8)
+    return _img_to_png_bytes(Image.fromarray(rgb, "RGB"))
+
+
+# Script strokes shared by the roof logo and the lit band between 3F and 4F
+SAN_AI_STROKES = [
+    [(-0.98, 0.56), (-1.10, 0.76), (-1.38, 0.80), (-1.58, 0.62), (-1.54, 0.36), (-1.26, 0.10),
+     (-1.08, -0.18), (-1.14, -0.48), (-1.44, -0.66), (-1.88, -0.64), (-2.38, -0.46)],
+    [(-0.58, 0.14), (-0.76, 0.18), (-0.92, 0.02), (-0.94, -0.22), (-0.80, -0.34),
+     (-0.62, -0.20), (-0.52, 0.12), (-0.58, -0.28), (-0.44, -0.32)],
+    [(-0.36, 0.14), (-0.42, -0.32), (-0.38, -0.02), (-0.20, 0.16), (-0.08, 0.06),
+     (-0.14, -0.32), (0.02, -0.28)],
+    [(0.14, -0.05), (0.36, -0.02)],
+    [(0.86, 0.14), (0.68, 0.18), (0.52, 0.02), (0.50, -0.22), (0.64, -0.34),
+     (0.82, -0.20), (0.92, 0.12), (0.86, -0.28), (1.02, -0.30)],
+    [(1.22, 0.16), (1.14, -0.26), (1.26, -0.32), (1.40, -0.22)],
+]
+
+# Simplified strokes of the two band characters in a 100 x 100 box (drawn, so no CJK font is needed)
+BAND_KANJI = {
+    "三": [[(22, 20), (78, 20)], [(28, 50), (72, 50)], [(14, 84), (86, 84)]],
+    "愛": [
+        [(78, 6), (26, 15)], [(28, 22), (34, 34)], [(49, 20), (52, 32)], [(74, 18), (64, 34)],
+        [(12, 52), (12, 40), (90, 40), (84, 52)],
+        [(26, 50), (20, 62)], [(37, 48), (40, 65), (63, 65), (66, 57)], [(49, 46), (56, 54)], [(74, 50), (84, 61)],
+        [(42, 68), (18, 86)], [(38, 75), (69, 75), (48, 90), (18, 98)], [(36, 78), (58, 90), (88, 98)],
+    ],
+}
+
+
+def make_san_ai_band_png() -> bytes:
+    """Lit band between 3F and 4F over the full circle; the image centre faces the front."""
+    w, h = 2048, 96
+    img = Image.new("RGB", (w, h), (255, 250, 240))
     draw = ImageDraw.Draw(img)
-    cx, cy = size // 2, size // 2
-    tints = [
-        (255, 238, 198, 255),
-        (246, 248, 252, 255),
-        (255, 245, 216, 255),
-        (240, 224, 188, 255),
-    ]
-    rings = [80, 128, 176, 224, 252]
-    # Draw concentric bands from outer to inner so outer pieslices do not overwrite inner rings
-    for r_idx in range(len(rings) - 2, -1, -1):
-        r1 = rings[r_idx + 1]
-        for s in range(24):
-            a0 = (s / 24.0) * 360.0
-            a1 = ((s + 1) / 24.0) * 360.0
-            col = tints[(s * 7 + r_idx * 3) % len(tints)]
-            draw.pieslice([cx - r1, cy - r1, cx + r1, cy + r1], a0, a1, fill=col)
-    # Clear inner core circle and draw all concentric louver outlines on top
-    r_core = rings[0]
-    draw.ellipse([cx - r_core, cy - r_core, cx + r_core, cy + r_core], fill=(42, 46, 52, 255))
-    for r_ring in rings:
-        draw.ellipse([cx - r_ring, cy - r_ring, cx + r_ring, cy + r_ring], outline=(136, 122, 98, 255), width=3)
-    for s in range(24):
-        ang = (s / 24.0) * math.pi * 2.0
-        draw.line(
-            [(cx + math.cos(ang) * 78, cy + math.sin(ang) * 78),
-             (cx + math.cos(ang) * 254, cy + math.sin(ang) * 254)],
-            fill=(124, 110, 90, 255),
-            width=3,
-        )
+    ink = (23, 19, 15)
+
+    def px(deg):
+        return w * (0.5 + deg / 360.0)
+
+    size = 62
+    for ch, deg in (("三", -6.2), ("愛", 6.4)):
+        ox, oy = px(deg) - size / 2, (h - size) / 2
+        for pts in BAND_KANJI[ch]:
+            draw.line([(ox + x * size / 100.0, oy + y * size / 100.0) for x, y in pts], fill=ink, width=5, joint="curve")
+    sc = 26.0
+    for deg in (-72.0, 72.0):
+        x0, y0 = px(deg) + 0.4 * sc, h * 0.53
+        for pts in SAN_AI_STROKES:
+            draw.line([(x0 + lx * sc, y0 - ly * sc) for lx, ly in smooth_polyline(pts)], fill=ink, width=4, joint="curve")
+        draw.ellipse([x0 + 1.28 * sc - 3, y0 - 0.44 * sc - 3, x0 + 1.28 * sc + 3, y0 - 0.44 * sc + 3], fill=ink)
     return _img_to_png_bytes(img)
 
 
@@ -387,6 +412,29 @@ class GlbBuilder:
         for i in range(segs):
             b = i * 2
             idx.extend([b, b + 3, b + 1, b, b + 2, b + 3])
+        self.add_mesh(mat_idx, pos, nrm, idx, uvs)
+
+    def add_fan_disk(self, mat_idx, y, r0, r1, pleats=72, skip=None):
+        """Flat ceiling ring seen from below; u counts radial pleats. skip = (start, sweep, r_in, r_out) leaves a stair well open."""
+        segs = pleats * 2
+        radii = [r0, r1]
+        if skip:
+            radii = [r0] + [r for r in skip[2:4] if r0 < r < r1] + [r1]
+        pos, nrm, uvs, idx = [], [], [], []
+        for ra, rb in zip(radii[:-1], radii[1:]):
+            in_well = bool(skip) and ra >= skip[2] and rb <= skip[3]
+            for i in range(segs):
+                a0, a1 = (i / segs) * math.pi * 2.0, ((i + 1) / segs) * math.pi * 2.0
+                if in_well:
+                    d = ((a0 + a1) * 0.5 - skip[0] + math.pi) % (math.pi * 2.0) - math.pi
+                    if -0.04 <= d <= skip[1] + 0.04:
+                        continue
+                base = len(pos)
+                for r, a in ((ra, a0), (rb, a0), (ra, a1), (rb, a1)):
+                    pos.append((math.sin(a) * r, y, math.cos(a) * r))
+                    nrm.append((0.0, -1.0, 0.0))
+                    uvs.append((a / (math.pi * 2.0) * pleats, 1.0 - (r - r0) / (r1 - r0)))
+                idx.extend([base, base + 3, base + 1, base, base + 2, base + 3])
         self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_torus(self, mat_idx, y, major_r, tube_r, major_segs=48, tube_segs=8):
@@ -711,19 +759,7 @@ class GlbBuilder:
                         self.add_bulb(bulb_mat_idx, p, angle_y + lx / radius, 0.052)
 
     def add_san_ai_script(self, mat_idx, back_mat_idx, base_angle, logo_radius, center_y):
-        strokes = [
-            [(-0.98, 0.56), (-1.10, 0.76), (-1.38, 0.80), (-1.58, 0.62), (-1.54, 0.36), (-1.26, 0.10),
-             (-1.08, -0.18), (-1.14, -0.48), (-1.44, -0.66), (-1.88, -0.64), (-2.38, -0.46)],
-            [(-0.58, 0.14), (-0.76, 0.18), (-0.92, 0.02), (-0.94, -0.22), (-0.80, -0.34),
-             (-0.62, -0.20), (-0.52, 0.12), (-0.58, -0.28), (-0.44, -0.32)],
-            [(-0.36, 0.14), (-0.42, -0.32), (-0.38, -0.02), (-0.20, 0.16), (-0.08, 0.06),
-             (-0.14, -0.32), (0.02, -0.28)],
-            [(0.14, -0.05), (0.36, -0.02)],
-            [(0.86, 0.14), (0.68, 0.18), (0.52, 0.02), (0.50, -0.22), (0.64, -0.34),
-             (0.82, -0.20), (0.92, 0.12), (0.86, -0.28), (1.02, -0.30)],
-            [(1.22, 0.16), (1.14, -0.26), (1.26, -0.32), (1.40, -0.22)],
-        ]
-        for pts in strokes:
+        for pts in SAN_AI_STROKES:
             pts3d = [project_to_cylinder(lx, ly, 0.0, base_angle, logo_radius, center_y)
                      for lx, ly in smooth_polyline(pts)]
             self.add_tube_polyline(mat_idx, pts3d, radius=0.088, radial_segs=6)
@@ -891,6 +927,7 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
     # F-32: Embedded procedural PNG textures
     tex_belt = b.add_png_texture("BeltEnglish1963", make_belt_png())
     tex_ceil = b.add_png_texture("LuminousCeiling2000lx", make_luminous_ceiling_png())
+    tex_band = b.add_png_texture("SanAiBand3F4F", make_san_ai_band_png())
     tex_stone = b.add_png_texture("AshlarStone", make_ashlar_stone_png())
     tex_wire = b.add_png_texture("ShinkoWiredGlass", make_wired_glass_png())
     tex_clock = b.add_png_texture("RicohWatchDial", make_ricoh_clock_png(), wrap_s=33071, wrap_t=33071)
@@ -901,10 +938,23 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
                              alpha_mode="BLEND", double_sided=True)
     m_wire_glass = b.add_material("ShinkoWiredGlass", [0.80, 0.88, 0.92, 0.42], metallic=0.15, roughness=0.12,
                                   alpha_mode="BLEND", double_sided=True, base_color_tex=tex_wire)
-    m_concrete = b.add_material("ConcreteSlab", [0.79, 0.76, 0.72, 1.0], metallic=0.05, roughness=0.82)
-    m_core = b.add_material("CenterCore", [0.49, 0.48, 0.45, 1.0], metallic=0.08, roughness=0.78)
+    m_concrete = b.add_material("ConcreteSlab", [0.79, 0.76, 0.72, 1.0], metallic=0.05, roughness=0.82,
+                                emissive=[0.14, 0.13, 0.11])
+    # glTF has no room light, so the core and curtains carry a soft glow of their own for night views
+    m_core = b.add_material("CenterCore", [0.73, 0.69, 0.63, 1.0], metallic=0.02, roughness=0.78,
+                            emissive=[0.20, 0.18, 0.15])
+    m_core_rib = b.add_material("CoreRibs", [0.56, 0.53, 0.48, 1.0], metallic=0.02, roughness=0.80,
+                                emissive=[0.11, 0.10, 0.08])
+    m_portal = b.add_material("LiftPortalPale", [0.90, 0.87, 0.81, 1.0], metallic=0.04, roughness=0.60,
+                              emissive=[0.30, 0.28, 0.24])
+    m_curtain = b.add_material("CordCurtain", [0.77, 0.74, 0.67, 1.0], metallic=0.05, roughness=0.80,
+                               emissive=[0.18, 0.17, 0.14], double_sided=True)
+    m_lamp = b.add_material("LitPanel", [1.0, 0.97, 0.90, 1.0], metallic=0.0, roughness=0.45,
+                            emissive=[1.0, 0.94, 0.83], double_sided=True)
+    m_band = b.add_material("SanAiBand3F4F", [1.0, 1.0, 1.0, 1.0], metallic=0.0, roughness=0.45,
+                            emissive=[1.0, 0.94, 0.83], double_sided=True, base_color_tex=tex_band, emissive_tex=tex_band)
     m_luminous = b.add_material("LuminousCeiling2000lx", [1.0, 0.97, 0.90, 1.0], metallic=0.0, roughness=0.35,
-                                emissive=[0.95, 0.84, 0.58], double_sided=True,
+                                emissive=[1.0, 0.95, 0.85], double_sided=True,
                                 base_color_tex=tex_ceil, emissive_tex=tex_ceil)
     m_dark = b.add_material("DarkCollarMetal", [0.10, 0.11, 0.13, 1.0], metallic=0.58, roughness=0.40)
     m_sanai_neon = b.add_material("SanAiRedNeon", [1.0, 0.27, 0.29, 1.0], metallic=0.08, roughness=0.2,
@@ -932,64 +982,95 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
     m_fire_red = b.add_material("FireStandpipeRed", [0.72, 0.11, 0.09, 1.0], metallic=0.35, roughness=0.38)
     m_flag_sanai = b.add_material("SanAiFlag", [0.72, 0.11, 0.13, 1.0], metallic=0.05, roughness=0.72, double_sided=True)
 
-    floor_y = [0.0, 4.2, 7.7, 11.1, 14.4, 17.7, 21.0, 24.3, 27.6, 31.0]
+    floor_y = [0.0, 4.0, 7.6, 11.9, 15.1, 18.3, 21.5, 24.7, 27.9, 31.0]
+    lit_band_heights = [0.90, 0.85, 1.10]
 
-    # 1. Center Core, EV Architraves, 9 Floors, 3D Luminous Ceilings, Guardrails & Duplex Stairs
-    b.add_cylinder(m_core, (0.0, 15.5, 0.0), 2.20, 31.0, segs=36)
+    # 1. Ribbed centre core, lift portals, 9 floors, pleated luminous ceilings, lit bands, guardrails & duplex stairs
+    b.add_cylinder(m_core, (0.0, 15.5, 0.0), 3.15, 31.0, segs=72)
+    for i in range(48):
+        a = (i / 48.0) * math.pi * 2.0
+        b.add_box(m_core_rib, (math.sin(a) * 3.155, 15.5, math.cos(a) * 3.155), (0.05, 31.0, 0.03), rot_y=a)
+    stair_wells = {3: -1.50, 5: 0.62, 7: -1.75}  # lower floor index -> start angle of the duplex stair
+    fan_r1, disc_r = 6.76, 5.50
     for f in range(9):
         yb, yt = floor_y[f], floor_y[f + 1]
         b.add_cylinder(m_concrete, (0.0, yb + 0.17, 0.0), 6.82, 0.34, segs=48)
-        b.add_cylinder(m_spandrel, (0.0, yb + 0.26, 0.0), 7.12, 0.52, segs=48, open_ended=True)
-        b.add_torus(m_stainless, yb + 0.52, 7.155, 0.028, major_segs=48, tube_segs=6)
-        b.add_ring_disk(m_luminous, yt - 0.22, 2.42, 6.64, segs=48)
-        b.add_torus(m_stainless, yb + (yt - yb) * 0.52, 7.12, 0.030, major_segs=48, tube_segs=6)
+        # One sheet of glass per storey: only a thin dark line at each floor edge (F-40)
+        if f == 0:
+            b.add_cylinder(m_dark, (0.0, 0.17, 0.0), 7.13, 0.34, segs=40, open_ended=True,
+                           theta_start=math.pi / 12.0, theta_length=math.pi * 19.0 / 12.0)
+            b.add_cylinder(m_dark, (0.0, 0.17, 0.0), 7.13, 0.34, segs=8, open_ended=True,
+                           theta_start=-math.pi / 4.0, theta_length=math.pi / 6.0)
+        else:
+            b.add_cylinder(m_dark, (0.0, yb + 0.24, 0.0), 7.13, 0.20, segs=72, open_ended=True)
 
-        # Radial ceiling ribs & concentric louver ring (F-25)
-        for i in range(12):
-            a = (i / 12.0) * math.pi * 2.0
-            b.add_box(m_stainless, (math.sin(a) * 4.5, yt - 0.27, math.cos(a) * 4.5), (0.045, 0.11, 4.1), rot_y=a)
-        b.add_torus(m_stainless, yt - 0.27, 4.65, 0.032, major_segs=36, tube_segs=5)
+        rim_top = yt + 0.14 if f < 8 else 30.94
+        if f in stair_wells:
+            # 4F, 6F, 8F: smaller fan disc hung lower, lit rim, six light boxes with dark slots
+            b.add_ring_disk(m_portal, yt - 0.22, disc_r - 0.02, fan_r1, segs=72)
+            b.add_cylinder(m_portal, (0.0, (rim_top + yt - 0.22) * 0.5, 0.0), 6.85, rim_top - yt + 0.22, segs=72, open_ended=True)
+            b.add_cylinder(m_lamp, (0.0, yt - 0.40, 0.0), disc_r, 0.36, segs=72, open_ended=True)
+            b.add_fan_disk(m_luminous, yt - 0.58, 3.17, disc_r, skip=(stair_wells[f], 0.92, 3.44, 4.56))
+            for i in range(6):
+                a = (i / 6.0) * math.pi * 2.0
+                b.add_box(m_lamp, (math.sin(a) * 5.60, yt - 0.42, math.cos(a) * 5.60), (1.45, 0.34, 0.46), rot_y=a)
+                b.add_box(m_dark, (math.sin(a) * 5.835, yt - 0.38, math.cos(a) * 5.835), (0.98, 0.10, 0.02), rot_y=a)
+        else:
+            # 1F-3F, 5F, 7F, 9F: one fan from the core to the glass; lit white bands under the 2F, 3F and 4F slabs
+            band_h = lit_band_heights[f] if f < 3 else 0.46
+            rim_bot = yt - band_h
+            b.add_cylinder(m_band if f == 2 else m_lamp, (0.0, (rim_top + rim_bot) * 0.5, 0.0), 6.88, rim_top - rim_bot,
+                           segs=96, open_ended=True, theta_start=-math.pi)
+            b.add_fan_disk(m_luminous, (rim_bot + 0.02) if f < 3 else (yt - 0.22), 3.17, fan_r1)
+            if f < 3:
+                b.add_cylinder(m_dark, (0.0, rim_bot, 0.0), 6.89, 0.10 if f == 2 else 0.04, segs=72, open_ended=True)
 
-        # 2F–9F perimeter fall-protection guardrails (F-26)
+        # Lift portal on the front of the core (F-43)
+        py, pz = yb + 0.34, 3.25
+        b.add_box(m_portal, (0.0, py + 1.20, pz - 0.38), (3.00, 2.40, 0.62))
+        b.add_box(m_lamp, (0.0, py + 2.40, pz + 0.14), (3.10, 0.20, 0.86))
+        for sx in (-1.44, 1.44):
+            b.add_box(m_dark, (sx, py + 1.20, pz + 0.05), (0.14, 2.40, 0.34))
+        for dx in (-0.68, 0.68):
+            for side in (-0.255, 0.255):
+                b.add_box(m_core, (dx + side, py + 1.05, pz - 0.045), (0.50, 2.10, 0.06))
+
+        # 2F-9F perimeter guardrails (F-26) and closed cord curtain behind the core [ASSUMED arc]
         if f >= 1:
             b.add_torus(m_stainless, yb + 1.30, 6.40, 0.026, major_segs=40, tube_segs=5)
-
-        # Center core EV stainless architraves (F-27)
-        for k in range(2):
-            ea = math.pi * 0.85 + k * math.pi * 0.3
-            b.add_box(m_dark, (math.sin(ea) * 2.22, yb + 1.42, math.cos(ea) * 2.22), (1.14, 2.14, 0.10), rot_y=ea)
-            b.add_box(m_stainless, (math.sin(ea) * 2.25, yb + 2.54, math.cos(ea) * 2.25), (1.32, 0.12, 0.14), rot_y=ea)
+            cur_top = yt - max(0.34, lit_band_heights[f] if f < 3 else 0.0)
+            b.add_cylinder(m_curtain, (0.0, (yb + 0.52 + cur_top) * 0.5, 0.0), 6.51, cur_top - yb - 0.52, segs=40,
+                           open_ended=True, theta_start=math.radians(105.0), theta_length=math.radians(150.0))
 
         # Duplex curved inner stairs on 4F-5F, 6F-7F, 8F-9F (F-27)
-        if f in (3, 5, 7):
-            sa = -0.42 * math.pi if f == 3 else (0.12 * math.pi if f == 5 else -0.22 * math.pi)
+        if f in stair_wells:
             for s in range(14):
                 fr = (s + 0.5) / 14.0
-                ang = sa + fr * 0.72
-                b.add_box(m_concrete, (math.sin(ang) * 3.25, yb + 0.34 + fr * (yt - yb), math.cos(ang) * 3.25),
+                ang = stair_wells[f] + fr * 0.92
+                b.add_box(m_concrete, (math.sin(ang) * 4.00, yb + 0.34 + fr * (yt - yb), math.cos(ang) * 4.00),
                           (0.96, 0.08, 0.32), rot_y=ang + math.pi / 2)
 
     # 1F San-ai Cosmetics Donut Showcase & Shiseido / Max Factor Circular Islands (F-28)
-    b.add_torus(m_fixture, 0.74, 3.55, 0.38, major_segs=36, tube_segs=8)
+    b.add_torus(m_fixture, 0.74, 4.10, 0.38, major_segs=36, tube_segs=8)
     b.add_cylinder(m_fixture, (math.sin(0.55) * 5.05, 0.80, math.cos(0.55) * 5.05), 1.02, 0.90, segs=18)
     b.add_cylinder(m_fixture, (math.sin(-0.55) * 5.05, 0.80, math.cos(-0.55) * 5.05), 1.02, 0.90, segs=18)
-    b.add_cylinder(m_spandrel, (0.0, 30.85, 0.0), 7.16, 0.45, segs=48)
+    b.add_cylinder(m_dark, (0.0, 31.01, 0.0), 7.16, 0.14, segs=72)  # thin roof edge above the 9F ceiling
 
     # 24 Compound T-Fin Stainless Mullions & Curved Tempered + Rear 90-deg Wired Glass
     for i in range(24):
         a = (i / 24.0) * math.pi * 2.0
         b.add_box(m_stainless, (math.sin(a) * 7.08, 15.5, math.cos(a) * 7.08), (0.11, 31.0, 0.16), rot_y=a)
         b.add_box(m_stainless, (math.sin(a) * 7.16, 15.5, math.cos(a) * 7.16), (0.042, 31.0, 0.24), rot_y=a)
-    # Upper front glass (2F–9F, y = 4.2..30.8 m) + 1F split arcs skipping main entrance ±15 deg
-    b.add_cylinder(m_glass, (0.0, 17.5, 0.0), 7.04, 26.6, segs=48, open_ended=True,
+    # Upper front glass (2F–9F, y = 4.0..30.94 m) + 1F split arcs skipping main entrance ±15 deg
+    b.add_cylinder(m_glass, (0.0, 17.47, 0.0), 7.04, 26.94, segs=48, open_ended=True,
                    theta_start=-math.pi * 0.75, theta_length=math.pi * 1.5)
-    b.add_cylinder(m_glass, (0.0, 2.2, 0.0), 7.04, 4.0, segs=22, open_ended=True,
+    b.add_cylinder(m_glass, (0.0, 2.1, 0.0), 7.04, 3.8, segs=22, open_ended=True,
                    theta_start=-math.pi * 0.75, theta_length=math.pi * (2.0 / 3.0))
-    b.add_cylinder(m_glass, (0.0, 2.2, 0.0), 7.04, 4.0, segs=22, open_ended=True,
+    b.add_cylinder(m_glass, (0.0, 2.1, 0.0), 7.04, 3.8, segs=22, open_ended=True,
                    theta_start=math.pi / 12.0, theta_length=math.pi * (2.0 / 3.0))
-    b.add_cylinder(m_glass, (0.0, 3.575, 0.0), 7.04, 1.25, segs=6, open_ended=True,
+    b.add_cylinder(m_glass, (0.0, 3.475, 0.0), 7.04, 1.05, segs=6, open_ended=True,
                    theta_start=-math.pi / 12.0, theta_length=math.pi / 6.0)
-    b.add_cylinder(m_wire_glass, (0.0, 15.5, 0.0), 7.04, 30.6, segs=18, open_ended=True,
+    b.add_cylinder(m_wire_glass, (0.0, 15.57, 0.0), 7.04, 30.74, segs=18, open_ended=True,
                    theta_start=math.pi * 0.75, theta_length=math.pi * 0.5, uv_repeat=(4.0, 9.0))
 
     # 1F Entrance Portal, Tempered Glass Doors, Vestibule & Backlit Fascia Sign (F-20, F-22)
@@ -1001,7 +1082,7 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
     # Vestibule side walls & roof soffit
     b.add_box(m_glass, (-1.54, 1.35, 6.38), (0.04, 2.55, 1.55))
     b.add_box(m_glass, (1.54, 1.35, 6.38), (0.04, 2.55, 1.55))
-    b.add_box(m_luminous, (0.0, 2.68, 6.38), (3.04, 0.08, 1.55))
+    b.add_box(m_lamp, (0.0, 2.68, 6.38), (3.04, 0.08, 1.55))
 
     # 2. Symmetrical 4-Story Folding-Screen Wing Walls (y = 0..14.4 m, ±30 deg) +
     #    136 3D Convex Black Mirror Panes + Triangular Canopies + Koi-korin Cats + Flagpoles & Flags
@@ -1041,8 +1122,8 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
         if not is_high:
             b.add_box(m_black_mirror, w_pt(d * 2.75, 7.2, 0.04), (5.3, 14.1, 0.06), rot_y=ry)
 
-        # Triangular cantilevered 3F–4F canopy fin (y = 11.1 m)
-        b.add_triangular_canopy(m_rear_stone, w_pt(0.0, 11.30, 0.02), d * 4.95, 2.55, 0.40, rot_y=ry)
+        # Triangular cantilevered 3F–4F canopy fin (just above the 4F slab, y = 11.9 m)
+        b.add_triangular_canopy(m_rear_stone, w_pt(0.0, 12.10, 0.02), d * 4.95, 2.55, 0.40, rot_y=ry)
 
         # 4F Flagpole + Brass Finial + Company Flag (F-24)
         b.add_cylinder(m_stainless, w_pt(d * 5.18, 16.42, -0.39), 0.036, 4.05, segs=8)
@@ -1060,15 +1141,15 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
     cw_c, sw_c = math.cos(wing_ang), math.sin(wing_ang)
     cx_sc = ax0 + clx * cw_c + clz * sw_c
     cz_sc = az0 - clx * sw_c + clz * cw_c
-    sc_y = 12.50
+    sc_y = 13.30
     def sc_pt(lx, ly, lz):
         return (cx_sc + lx * cw_c + lz * sw_c, sc_y + ly, cz_sc - lx * sw_c + lz * cw_c)
 
-    # Pedestal seated flush on right triangular canopy top (y = 11.30..11.52 m)
-    b.add_cylinder(m_stainless, (cx_sc, 11.41, cz_sc), 0.065, 0.22, segs=10)
+    # Pedestal seated flush on right triangular canopy top (y = 12.10..12.32 m)
+    b.add_cylinder(m_stainless, (cx_sc, 12.21, cz_sc), 0.065, 0.22, segs=10)
     # Upright stainless bezel torus (r = 0.96 m, tube = 0.072 m) & luminous inner rim facing wing_ang
     b.add_vertical_torus(m_stainless, (cx_sc, sc_y, cz_sc), 0.96, 0.072, rot_y=wing_ang, major_segs=36, tube_segs=8)
-    b.add_vertical_torus(m_luminous, (cx_sc, sc_y, cz_sc), 0.88, 0.026, rot_y=wing_ang, major_segs=36, tube_segs=6)
+    b.add_vertical_torus(m_lamp, (cx_sc, sc_y, cz_sc), 0.88, 0.026, rot_y=wing_ang, major_segs=36, tube_segs=6)
     # 12 radial hour tick marks around inner perimeter
     for h_idx in range(12):
         ha = (h_idx / 12.0) * math.pi * 2.0

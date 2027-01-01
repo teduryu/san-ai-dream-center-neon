@@ -1,12 +1,29 @@
 import * as THREE from 'three';
 import { CAMERA_PRESETS } from '../constants.js';
 
-export function createCameraController(camera, domElement) {
+// Camera offset from the target. A preset with a `fit` box keeps its direction, but moves back
+// until the whole box is inside the frame, so narrow phone screens also show the tower top.
+function presetOffset(preset, camera) {
+  const v = new THREE.Vector3(...preset.pos).sub(new THREE.Vector3(...preset.target));
+  if (preset.fit) {
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    // On phones the title card and the closed settings bar cover about a quarter of the height
+    const clearHeight = window.innerWidth <= 640 ? 0.76 : 1.0;
+    const dist = Math.max(
+      preset.fit.height / 2 / (tanV * clearHeight),
+      preset.fit.width / 2 / (tanV * Math.max(0.2, camera.aspect))
+    );
+    v.setLength(Math.min(128, dist));
+  }
+  return v;
+}
 
-  const target = new THREE.Vector3(...CAMERA_PRESETS.ginza4.target);
+export function createCameraController(camera, domElement, initialPresetId = 'whole') {
+  const initial = CAMERA_PRESETS[initialPresetId];
+  const target = new THREE.Vector3(...initial.target);
   const desiredTarget = target.clone();
 
-  const offset = new THREE.Vector3(...CAMERA_PRESETS.ginza4.pos).sub(target);
+  const offset = presetOffset(initial, camera);
   const spherical = new THREE.Spherical().setFromVector3(offset);
   const desiredSpherical = spherical.clone();
 
@@ -23,7 +40,7 @@ export function createCameraController(camera, domElement) {
     const p = CAMERA_PRESETS[presetId];
     if (!p) return;
     desiredTarget.set(...p.target);
-    const v = new THREE.Vector3(...p.pos).sub(desiredTarget);
+    const v = presetOffset(p, camera);
     desiredSpherical.setFromVector3(v);
     // Shortest-path theta wrap to avoid multi-turn unwinding after auto-rotate or orbit drags
     const twoPi = Math.PI * 2;
