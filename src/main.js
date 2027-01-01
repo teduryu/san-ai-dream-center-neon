@@ -4,6 +4,7 @@ import { buildMainBuilding } from './builders/building.js';
 import { buildGlassBanners } from './builders/banners.js';
 import { buildCollarAndBelt } from './builders/collar.js';
 import { buildNeonTower } from './builders/neonTower.js';
+import { buildGinzaStreetscape } from './builders/streetscape.js';
 import { createCameraController } from './controls/camera.js';
 import { createNeonSequencer } from './controls/sequencer.js';
 
@@ -17,11 +18,13 @@ function init() {
   const banners = buildGlassBanners();
   const collar = buildCollarAndBelt(materials);
   const neonTower = buildNeonTower(materials);
+  const streetscape = buildGinzaStreetscape(materials);
 
   scene.add(building.group);
   scene.add(banners.group);
   scene.add(collar.group);
   scene.add(neonTower.group);
+  scene.add(streetscape.group);
 
   const camCtrl = createCameraController(camera, canvas);
   const sequencer = createNeonSequencer({ neonTower, collar, building, banners });
@@ -29,6 +32,7 @@ function init() {
   // Initial state: 1963 Opening Night
   const initialTime = applyTimePreset('night');
   sequencer.setTimePreset(initialTime);
+  streetscape.setTimePreset('night');
   collar.setBeltPreset('english1963');
   banners.setBannerPreset('none1963');
   sequencer.setMode('auto', 0);
@@ -41,6 +45,7 @@ function init() {
   const elCam = document.getElementById('ctrl-camera');
   const elRotate = document.getElementById('ctrl-rotate');
   const elFlags = document.getElementById('ctrl-flags');
+  const elContext = document.getElementById('ctrl-context');
   const elAudio = document.getElementById('ctrl-audio');
   const elToggleHud = document.getElementById('btn-toggle-hud');
   const elPanel = document.getElementById('hud-panel');
@@ -50,6 +55,7 @@ function init() {
   elTime.addEventListener('change', (e) => {
     const preset = applyTimePreset(e.target.value);
     sequencer.setTimePreset(preset);
+    streetscape.setTimePreset(e.target.value);
   });
 
   elBelt.addEventListener('change', (e) => {
@@ -76,6 +82,13 @@ function init() {
     building.setFlagsVisible(elFlags.checked);
     elFlags.addEventListener('change', (e) => {
       building.setFlagsVisible(e.target.checked);
+    });
+  }
+
+  if (elContext) {
+    streetscape.setContextVisible(elContext.checked);
+    elContext.addEventListener('change', (e) => {
+      streetscape.setContextVisible(e.target.checked);
     });
   }
 

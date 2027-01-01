@@ -216,16 +216,7 @@ export function createRendererBundle(canvas) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Stepped architectural sidewalk plinth around the building footprint
-  const plazaMat = new THREE.MeshStandardMaterial({
-    color: 0x262930,
-    roughness: 0.78,
-    metalness: 0.06,
-  });
-  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(16.8, 17.1, 0.16, 64), plazaMat);
-  plaza.position.set(-1.5, -0.08, -2.0);
-  plaza.receiveShadow = true;
-  scene.add(plaza);
+  // Roadway asphalt base feeds directly into the 1963 Ginza 4-chome streetscape (F-29)
 
   // Subtle concentric granite curb ring directly around the cylinder base
   const curbMat = new THREE.MeshStandardMaterial({
@@ -309,19 +300,16 @@ export function createRendererBundle(canvas) {
       groundMat.color.setHex(0xb4bac4);
       groundMat.roughness = 0.88;
       groundMat.envMapIntensity = 0.55;
-      plazaMat.color.setHex(0x9a9da3);
       curbMat.color.setHex(0xb4b7bd);
     } else if (presetId === 'dusk') {
       groundMat.color.setHex(0x564c5e);
       groundMat.roughness = 0.68;
       groundMat.envMapIntensity = 1.15;
-      plazaMat.color.setHex(0x413a46);
       curbMat.color.setHex(0x574f5e);
     } else {
       groundMat.color.setHex(0x3a404c);
       groundMat.roughness = 0.62;
       groundMat.envMapIntensity = 1.40;
-      plazaMat.color.setHex(0x232732);
       curbMat.color.setHex(0x323744);
     }
     return p;
