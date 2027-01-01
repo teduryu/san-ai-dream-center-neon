@@ -478,8 +478,8 @@ export function buildMainBuilding(materials) {
     5: { startAngle: Math.PI * 0.12, sweep: 0.74 },
     7: { startAngle: -Math.PI * 0.22, sweep: 0.74 },
   };
-  const STAIR_OPEN_R_IN = 2.72;
-  const STAIR_OPEN_R_OUT = 3.78;
+  const STAIR_OPEN_R_IN = 2.69;
+  const STAIR_OPEN_R_OUT = 3.81;
   const STAIR_OPEN_PAD = 0.04;
 
   function makeStairWellHolePath(startAngle, sweep) {
@@ -1143,7 +1143,7 @@ export function buildMainBuilding(materials) {
   root.add(mainTransomGlass, subTransomGlass);
 
   // 6 of 24 bays (135..225 deg) use fire-code Shinko wired glass, mating flush with the 18-bay frontGlass (-135..+135 deg)
-  // while spanning the rear service wing centered at DIM.REAR_WING_ANGLE_DEG (126.5 deg).
+  // while spanning the rear service wing behind the cylinder's back-right shoulder (REAR_WING_OFFSET_X/Z).
   const rearGlassGeo = new THREE.CylinderGeometry(
     DIM.CYL_GLASS_RADIUS,
     DIM.CYL_GLASS_RADIUS,
@@ -1264,18 +1264,27 @@ export function buildMainBuilding(materials) {
   }
 
   // F-21b: 24-Segment Precast Concrete (PC) Slab Radial Joints (PC24分割スラブ目地)
-  const slabJointLen = (DIM.CYL_INNER_RADIUS - 0.04) - (DIM.CORE_RADIUS + 0.02);
-  const slabJointMid = (DIM.CYL_INNER_RADIUS - 0.04 + DIM.CORE_RADIUS + 0.02) * 0.5;
+  const slabJointRIn = DIM.CORE_RADIUS + 0.02;
+  const slabJointROut = DIM.CYL_INNER_RADIUS - 0.04;
+  const slabJointLen = slabJointROut - slabJointRIn;
+  const slabJointMid = (slabJointROut + slabJointRIn) * 0.5;
+  const stairClearRIn = STAIR_OPEN_R_OUT + 0.02; // 3.83 m — clears duplex stairwell opening
+  const shortJointLen = slabJointROut - stairClearRIn;
+  const shortJointMid = (slabJointROut + stairClearRIn) * 0.5;
   const slabJointGeo = new THREE.BoxGeometry(0.028, 0.014, slabJointLen);
   const slabJointInst = new THREE.InstancedMesh(slabJointGeo, materials.darkMetal, 9 * DIM.CURTAIN_BAYS);
   let sjIdx = 0;
   for (let f = 0; f < 9; f++) {
     const jy = DIM.FLOOR_Y[f] + DIM.SLAB_THICKNESS + 0.007;
+    const stairBelow = f > 0 ? DUPLEX_STAIRS[f - 1] : null;
     for (let i = 0; i < DIM.CURTAIN_BAYS; i++) {
       const a = (i / DIM.CURTAIN_BAYS) * Math.PI * 2;
-      dummy.position.set(Math.sin(a) * slabJointMid, jy, Math.cos(a) * slabJointMid);
+      const crossesStair = stairBelow && angleInStairOpening(a, stairBelow);
+      const midR = crossesStair ? shortJointMid : slabJointMid;
+      const scaleZ = crossesStair ? shortJointLen / slabJointLen : 1;
+      dummy.position.set(Math.sin(a) * midR, jy, Math.cos(a) * midR);
       dummy.rotation.set(0, a, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(1, 1, scaleZ);
       dummy.updateMatrix();
       slabJointInst.setMatrixAt(sjIdx++, dummy.matrix);
     }
@@ -1358,7 +1367,12 @@ export function buildMainBuilding(materials) {
   entJambL.position.set(-1.59, 1.375, 0.08);
   const entJambR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.75, 0.38), materials.stainless);
   entJambR.position.set(1.59, 1.375, 0.08);
-  entranceGroup.add(entHeader, autoSensorBar, entJambL, entJambR);
+  // Stainless return cheeks bridging portal jambs (±1.66 m) flush to ±15 deg curtain mullions (±1.838 m)
+  const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 2.75, 0.30), materials.stainless);
+  cheekL.position.set(-1.76, 1.375, -0.02);
+  const cheekR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 2.75, 0.30), materials.stainless);
+  cheekR.position.set(1.76, 1.375, -0.02);
+  entranceGroup.add(entHeader, autoSensorBar, entJambL, entJambR, cheekL, cheekR);
 
   // 2 central sliding tempered glass door panels + 2 fixed sidelight panels
   const doorPanels = [
@@ -1368,13 +1382,13 @@ export function buildMainBuilding(materials) {
     { x: 1.16, w: 0.72, z: 0.06, isSlide: false },
   ];
   for (const dp of doorPanels) {
-    const gPane = new THREE.Mesh(new THREE.BoxGeometry(dp.w, 2.38, 0.018), doorGlassMat);
-    gPane.position.set(dp.x, 1.35, dp.z);
+    const gPane = new THREE.Mesh(new THREE.BoxGeometry(dp.w, 2.16, 0.018), doorGlassMat);
+    gPane.position.set(dp.x, 1.46, dp.z);
     gPane.renderOrder = 3;
     const topShoe = new THREE.Mesh(new THREE.BoxGeometry(dp.w + 0.02, 0.08, 0.045), materials.stainless);
     topShoe.position.set(dp.x, 2.57, dp.z);
     const botKick = new THREE.Mesh(new THREE.BoxGeometry(dp.w + 0.02, 0.15, 0.045), materials.stainless);
-    botKick.position.set(dp.x, 0.435, dp.z);
+    botKick.position.set(dp.x, 0.443, dp.z);
     const band = new THREE.Mesh(new THREE.BoxGeometry(dp.w - 0.04, 0.055, 0.024), safetyBandMat);
     band.position.set(dp.x, 1.18, dp.z);
     band.renderOrder = 4;
@@ -1386,25 +1400,27 @@ export function buildMainBuilding(materials) {
   doorHandleR.position.set(0.14, 1.18, 0.18);
   entranceGroup.add(doorHandleL, doorHandleR);
 
-  // Granitic threshold step bridging sitePlinth (0.14 m) to 1F slab (0.34 m), track & ribbed mat
-  const entStep = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.20, 0.72), materials.rearStone);
-  entStep.position.set(0, 0.24, 0.16);
+  // Granitic threshold step bridging sitePlinth (0.14 m) to 1F slab (r = 6.82 m, y = 0.34 m), track & ribbed mat
+  const entStep = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.20, 0.88), materials.rearStone);
+  entStep.position.set(0, 0.24, 0.08);
   const floorTrack = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.024, 0.24), materials.stainless);
   floorTrack.position.set(0, 0.352, 0.10);
   const entMatFloor = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.022, 1.48), entMatFloorMat);
   entMatFloor.position.set(0, 0.354, -0.76);
   entranceGroup.add(entStep, floorTrack, entMatFloor);
 
-  // Glass Vestibule (風除室) extending 1.55 m inward with luminous ceiling soffit & inner portal
+  // Glass Vestibule (風除室) extending 1.55 m inward & meeting outer frame at z = +0.06 m
   const vestDepth = 1.55;
+  const sideDepth = vestDepth + 0.06;
+  const sideMidZ = (-vestDepth + 0.06) * 0.5;
   for (const sx of [-1, 1]) {
-    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.30, vestDepth), doorGlassMat);
-    sideGlass.position.set(sx * 1.54, 1.52, -vestDepth * 0.5);
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.30, sideDepth), doorGlassMat);
+    sideGlass.position.set(sx * 1.54, 1.52, sideMidZ);
     sideGlass.renderOrder = 3;
-    const sideTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, vestDepth), materials.stainless);
-    sideTop.position.set(sx * 1.54, 2.66, -vestDepth * 0.5);
-    const sideBot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, vestDepth), materials.stainless);
-    sideBot.position.set(sx * 1.54, 0.40, -vestDepth * 0.5);
+    const sideTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, sideDepth), materials.stainless);
+    sideTop.position.set(sx * 1.54, 2.66, sideMidZ);
+    const sideBot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, sideDepth), materials.stainless);
+    sideBot.position.set(sx * 1.54, 0.40, sideMidZ);
     entranceGroup.add(sideGlass, sideTop, sideBot);
   }
   const vestCeil = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.08, vestDepth), vestibuleGlowMat);
@@ -1414,8 +1430,8 @@ export function buildMainBuilding(materials) {
   for (const sx of [-1, 1]) {
     const ij = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.65, 0.14), materials.stainless);
     ij.position.set(sx * 1.52, 1.35, -vestDepth);
-    const iDoor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 2.38, 0.018), doorGlassMat);
-    iDoor.position.set(sx * 0.92, 1.35, -vestDepth);
+    const iDoor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 2.20, 0.018), doorGlassMat);
+    iDoor.position.set(sx * 0.92, 1.46, -vestDepth);
     iDoor.renderOrder = 3;
     entranceGroup.add(ij, iDoor);
   }
@@ -1437,9 +1453,14 @@ export function buildMainBuilding(materials) {
     roughness: 0.28,
   });
   const mainSignBox = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.62, 0.16), materials.stainless);
-  mainSignBox.position.set(0, 3.30, 0.26);
+  mainSignBox.position.set(0, 3.26, 0.26);
   const mainSignFace = new THREE.Mesh(new THREE.PlaneGeometry(3.04, 0.54), mainSignMat);
-  mainSignFace.position.set(0, 3.30, 0.345);
+  mainSignFace.position.set(0, 3.26, 0.345);
+  for (const sx of [-1, 1]) {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.26), materials.stainless);
+    strut.position.set(sx * 1.10, 3.26, 0.08);
+    entranceGroup.add(strut);
+  }
   entranceGroup.add(mainSignBox, mainSignFace);
   root.add(entranceGroup);
 
@@ -1453,8 +1474,8 @@ export function buildMainBuilding(materials) {
   for (const sx of [-1, 1]) {
     const sj = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.58, 0.28), materials.stainless);
     sj.position.set(sx * 0.84, 1.29, 0.04);
-    const sd = new THREE.Mesh(new THREE.BoxGeometry(0.74, 2.28, 0.018), doorGlassMat);
-    sd.position.set(sx * 0.39, 1.28, 0.06);
+    const sd = new THREE.Mesh(new THREE.BoxGeometry(0.74, 2.08, 0.018), doorGlassMat);
+    sd.position.set(sx * 0.39, 1.41, 0.06);
     sd.renderOrder = 3;
     const sk = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.04), materials.stainless);
     sk.position.set(sx * 0.39, 0.43, 0.06);
@@ -1462,12 +1483,12 @@ export function buildMainBuilding(materials) {
     sh.position.set(sx * 0.10, 1.12, 0.12);
     subEntGroup.add(sj, sd, sk, sh);
   }
-  const subStep = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.20, 0.62), materials.rearStone);
-  subStep.position.set(0, 0.24, 0.14);
+  const subStep = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.20, 0.80), materials.rearStone);
+  subStep.position.set(0, 0.24, 0.05);
   const subTrack = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.022, 0.22), materials.stainless);
   subTrack.position.set(0, 0.352, 0.05);
-  const subMat = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.02, 0.54), entMatFloorMat);
-  subMat.position.set(0, 0.354, 0.20);
+  const subMat = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.02, 0.26), entMatFloorMat);
+  subMat.position.set(0, 0.354, 0.30);
   subEntGroup.add(subHeader, subStep, subTrack, subMat);
   root.add(subEntGroup);
 
@@ -1561,19 +1582,23 @@ export function buildMainBuilding(materials) {
     wg.position.set(dir * anchorX, 0, anchorZ);
     wg.rotation.y = dir * wingAng;
 
-    // Main 4-story structural backing wall (height = 14.4 m)
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(wingLen, wingH, wingThk), materials.rearStone);
-    wall.position.set(dir * (wingLen * 0.5), wingH / 2, -wingThk * 0.5);
+    // Main 4-story structural backing wall (height = 14.4 m); inner end inset so rear corner stays outside CYL_GLASS_RADIUS (r_min >= 7.06 m)
+    const wallInset = 0.52;
+    const backingLen = wingLen - wallInset;
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(backingLen, wingH, wingThk), materials.rearStone);
+    wall.position.set(dir * (wallInset + backingLen * 0.5), wingH / 2, -wingThk * 0.5);
     wall.castShadow = true;
     wall.receiveShadow = true;
     wg.add(wall);
 
-    // Top bronze parapet coping at 4F roof line (y = 14.46 m)
+    // Top bronze parapet coping at 4F roof line (y = 14.46 m), inset to clear curved curtain glass
+    const copingInset = 0.56;
+    const copingLen = (wingLen + 0.07) - copingInset;
     const coping = new THREE.Mesh(
-      new THREE.BoxGeometry(wingLen + 0.14, 0.20, wingThk + 0.16),
+      new THREE.BoxGeometry(copingLen, 0.20, wingThk + 0.16),
       materials.koiKorinBronze
     );
-    coping.position.set(dir * (wingLen * 0.5), wingH + 0.06, -wingThk * 0.5);
+    coping.position.set(dir * (copingInset + copingLen * 0.5), wingH + 0.06, -wingThk * 0.5);
     wg.add(coping);
 
     // Dark recessed mirror-backing plate on front face (+Z)
@@ -1812,14 +1837,14 @@ export function buildMainBuilding(materials) {
   }
 
   // 5. 3F-4F Sky Clock (リコー時計 スカイクロック)
-  // Perched upright ON TOP of the 3F-4F triangular canopy (y = 11.1 m, clock center y = 12.18 m),
+  // Perched upright ON TOP of the 3F-4F triangular canopy (canopy top y = 11.30 m, clock center y = 12.50 m),
   // backed by the 4th-floor tier (11.1..14.4 m) of the right bronze-mirror wing wall,
   // angled at +30 deg toward Harumi-dori & Wako (matching 7.pdf top-right & 4.pdf aerial!).
   const skyClockGroup = new THREE.Group();
-  skyClockGroup.position.set(1.85, DIM.FLOOR_Y[3] + 1.08, 0.62);
+  skyClockGroup.position.set(1.85, DIM.FLOOR_Y[3] + 1.40, 0.62);
 
-  const clockPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.24, 10), materials.stainless);
-  clockPedestal.position.y = -0.98;
+  const clockPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.22, 10), materials.stainless);
+  clockPedestal.position.y = -1.09;
   skyClockGroup.add(clockPedestal);
 
   const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.072, 12, 42), materials.stainless);
@@ -1908,6 +1933,7 @@ export function buildMainBuilding(materials) {
     metalness: 0.55,
     roughness: 0.48,
   });
+  // Fire-code emergency signage (exit & fire-alarm lamps) intentionally stays lit in day/dusk/night
   const exitLampMat = new THREE.MeshStandardMaterial({
     color: 0xd8f8dc,
     emissive: new THREE.Color(0x66e088),
