@@ -111,11 +111,13 @@ function init() {
   if (window.innerWidth <= 640) {
     elPanel.classList.add('collapsed');
     elToggleHud.textContent = '設定を開く';
+    elToggleHud.setAttribute('aria-expanded', 'false');
   }
 
   elToggleHud.addEventListener('click', () => {
-    elPanel.classList.toggle('collapsed');
-    elToggleHud.textContent = elPanel.classList.contains('collapsed') ? '設定を開く' : '閉じる';
+    const collapsed = elPanel.classList.toggle('collapsed');
+    elToggleHud.textContent = collapsed ? '設定を開く' : '閉じる';
+    elToggleHud.setAttribute('aria-expanded', String(!collapsed));
   });
 
   window.addEventListener('resize', resize);

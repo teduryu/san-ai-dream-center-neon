@@ -182,7 +182,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     const snapAlpha = 1.0 - Math.exp(-dt * 45.0);
     const decayRed = 1.0 - Math.exp(-dt * 16.5);
     const decayPhosphor = 1.0 - Math.exp(-dt * 10.5);
-    // Subtle 50 Hz East-Japan mains AC ripple (barely perceptible living gas-discharge shimmer)
+    // Subtle 10 Hz alias-free sub-harmonic shimmer representing 50 Hz East-Japan mains AC ripple on 60 Hz displays
     const acRipple = 0.985 + 0.015 * Math.sin(t * 62.83);
 
     for (let r = 0; r < rows; r++) {
@@ -239,7 +239,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     neonTower.setDiamondState(0x1a1a1c, 0.0);
     neonTower.setTowerSpill(0x000000, 0.0);
     neonTower.setBeacon(false);
-    neonTower.setGondolaHeight(29.8);
+    neonTower.setGondolaHeight(30.8);
     collar.setLighting(false, 0.0);
     building.setAllFloorsBrightness(timePreset.interiorBrightness);
     banners.setBrightness(timePreset.interiorBrightness);
@@ -352,7 +352,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
 
     // 1963.1.13 Opening Ceremony: Frankie Sakai's exterior gondola ascends 1F -> RF in sync with floor light-up (F-13)
     const gondolaFrac = Math.max(0, Math.min(1, (elapsed - 0.3) / 7.2));
-    neonTower.setGondolaHeight(1.6 + gondolaFrac * 29.4);
+    neonTower.setGondolaHeight(1.6 + gondolaFrac * 29.2);
 
     for (let f = 0; f < 9; f++) {
       const floorOnTime = 0.5 + f * 0.78;
@@ -382,10 +382,10 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     }
     flushCellsWithRelayPhysics(dt, t);
 
-    // Sequential 3-arm clockwise relay ignition (10.6s -> 11.0s -> 11.4s)
-    const arm0 = elapsed >= 10.6 ? 1.0 : 0.0;
-    const arm1 = elapsed >= 11.0 ? 1.0 : 0.0;
-    const arm2 = elapsed >= 11.4 ? 1.0 : 0.0;
+    // Sequential 3-arm clockwise relay ignition after drum fill completes at 10.8s (10.8s -> 11.2s -> 11.6s)
+    const arm0 = elapsed >= 10.8 ? 1.0 : 0.0;
+    const arm1 = elapsed >= 11.2 ? 1.0 : 0.0;
+    const arm2 = elapsed >= 11.6 ? 1.0 : 0.0;
     applyDiamondWithRelayPhysics(0xffa418, 2.35, [arm0, arm1, arm2], null, dt);
     neonTower.setTowerSpill(0xff8844, 2.1 * towerProgress);
   }
@@ -485,7 +485,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       return;
     }
 
-    neonTower.setGondolaHeight(29.8);
+    neonTower.setGondolaHeight(30.8);
     building.setAllFloorsBrightness(timePreset.interiorBrightness);
     collar.setLighting(true, 1.0);
     banners.setBrightness(timePreset.interiorBrightness);

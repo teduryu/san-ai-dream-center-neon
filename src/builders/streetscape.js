@@ -301,8 +301,8 @@ export function buildGinzaStreetscape(materials) {
   subPit.position.set(0, 0.008, 0);
   // 4 stainless canopy posts + flat cantilevered 1960s subway canopy + backlit sign
   for (const [px, pz] of [[-1.9, -1.05], [-1.9, 1.05], [1.9, -1.05], [1.9, 1.05]]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.55, 8), materials.stainless);
-    post.position.set(px, 1.35, pz);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.625, 8), materials.stainless);
+    post.position.set(px, 1.3125, pz);
     subGroup.add(post);
   }
   const subRoof = new THREE.Mesh(new THREE.BoxGeometry(4.75, 0.18, 2.75), materials.darkMetal);

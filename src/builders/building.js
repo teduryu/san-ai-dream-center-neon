@@ -875,9 +875,9 @@ export function buildMainBuilding(materials) {
         genBase.position.set(3.8, 0.16, 2.35);
         genBase.rotation.y = 0.5;
         const gen = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 2.15, 20), materials.spandrelMat);
-        gen.rotation.z = Math.PI / 2;
+        gen.rotation.order = 'YXZ';
+        gen.rotation.set(0, 0.5, Math.PI / 2);
         gen.position.set(3.8, 1.02, 2.35);
-        gen.rotation.y = 0.5;
         const statorRing = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.08, 8, 20), materials.koiKorinBronze);
         statorRing.position.set(3.8, 1.02, 2.35);
         statorRing.rotation.y = 0.5 + Math.PI / 2;
@@ -1886,7 +1886,7 @@ export function buildMainBuilding(materials) {
     metalness: 0.72,
     roughness: 0.16,
     emissive: new THREE.Color(0x3a3222),
-    emissiveIntensity: 0.18,
+    emissiveIntensity: 0.22,
   });
   const fireRedMat = new THREE.MeshStandardMaterial({
     color: 0xb81d18,
@@ -2268,7 +2268,7 @@ export function buildMainBuilding(materials) {
     metalness: 0.72,
     roughness: 0.30,
     emissive: new THREE.Color(0xffe8be),
-    emissiveIntensity: 0.08,
+    emissiveIntensity: 0.10,
   });
   const ricohLetters3D = createRicohWatch3DLetters({
     radius: 1.26,

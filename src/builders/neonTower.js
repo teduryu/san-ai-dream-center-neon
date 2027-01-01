@@ -112,8 +112,8 @@ export function buildNeonTower(materials) {
         const cT = Math.cos(aTube);
 
         for (const sgn of [-1, 1]) {
-          // Electrode rubber boot/cap at top & bottom tube bend-backs
-          dummy.position.set(sT * (DIM.TOWER_TUBE_RADIUS - 0.012), y + sgn * bootYOff, cT * (DIM.TOWER_TUBE_RADIUS - 0.012));
+          // Electrode rubber boot/cap at top & bottom tube bend-backs (coaxial with glass tube)
+          dummy.position.set(sT * DIM.TOWER_TUBE_RADIUS, y + sgn * bootYOff, cT * DIM.TOWER_TUBE_RADIUS);
           dummy.rotation.set(0, aTube, 0);
           dummy.updateMatrix();
           bootInst.setMatrixAt(hwIdx, dummy.matrix);
@@ -161,7 +161,8 @@ export function buildNeonTower(materials) {
 
     for (let j = 0; j < xfRows; j++) {
       const y = DIM.TOWER_BOTTOM + (j * 2 + 1.0) * rowH;
-      dummy.position.set(sA * (DIM.TOWER_INNER_RADIUS - 0.10), y, cA * (DIM.TOWER_INNER_RADIUS - 0.10));
+      // Centered 0.15 m inside inner drum wall so 0.22 m-deep HV transformer clears reflector backing by 4 cm
+      dummy.position.set(sA * (DIM.TOWER_INNER_RADIUS - 0.15), y, cA * (DIM.TOWER_INNER_RADIUS - 0.15));
       dummy.rotation.set(0, a, 0);
       dummy.updateMatrix();
       xfInst.setMatrixAt(xfIdx++, dummy.matrix);

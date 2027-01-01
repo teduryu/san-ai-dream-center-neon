@@ -218,17 +218,6 @@ export function createRendererBundle(canvas) {
 
   // Roadway asphalt base feeds directly into the 1963 Ginza 4-chome streetscape (F-29)
 
-  // Subtle concentric granite curb ring directly around the cylinder base
-  const curbMat = new THREE.MeshStandardMaterial({
-    color: 0x3b3f48,
-    roughness: 0.62,
-    metalness: 0.10,
-  });
-  const curb = new THREE.Mesh(new THREE.CylinderGeometry(8.15, 8.28, 0.08, 48), curbMat);
-  curb.position.y = 0.04;
-  curb.receiveShadow = true;
-  scene.add(curb);
-
   // Lights
   const ambientLight = new THREE.HemisphereLight(0x26324d, 0x10131a, 0.6);
   scene.add(ambientLight);
@@ -238,7 +227,7 @@ export function createRendererBundle(canvas) {
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 5;
-  sunLight.shadow.camera.far = 140;
+  sunLight.shadow.camera.far = 220;
   sunLight.shadow.camera.left = -28;
   sunLight.shadow.camera.right = 28;
   sunLight.shadow.camera.top = 56;
@@ -302,17 +291,14 @@ export function createRendererBundle(canvas) {
       groundMat.color.setHex(0xb4bac4);
       groundMat.roughness = 0.88;
       groundMat.envMapIntensity = 0.55;
-      curbMat.color.setHex(0xb4b7bd);
     } else if (presetId === 'dusk') {
       groundMat.color.setHex(0x564c5e);
       groundMat.roughness = 0.68;
       groundMat.envMapIntensity = 1.15;
-      curbMat.color.setHex(0x574f5e);
     } else {
       groundMat.color.setHex(0x3a404c);
       groundMat.roughness = 0.62;
       groundMat.envMapIntensity = 1.40;
-      curbMat.color.setHex(0x323744);
     }
     return p;
   }

@@ -39,10 +39,10 @@ python3 -m http.server 8000
 ## glTF 2.0 (`.glb`) の生成と整合チェック
 
 ```bash
-# 標準LOD（約 3.7 MB / 90,067 頂点 / 埋め込み PNG 5 枚）
+# 標準LOD（約 3.78 MiB / 92,540 頂点 / 埋め込み PNG 5 枚）
 python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963.glb --lod standard
 
-# 高精細LOD（約 4.4 MB / 106,775 頂点 / 1,296本縦ネオン管・136枚凸面黒鏡を含む）
+# 高精細LOD（約 4.51 MiB / 110,544 頂点 / 1,296本縦ネオン管・72本襟フルート・136枚凸面黒鏡を含む）
 python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963_high.glb --lod high
 
 # 定数・プリセット・GLB寸法・ESM衛生・Fidelity台帳の自動整合チェック
