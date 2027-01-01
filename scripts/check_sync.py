@@ -26,37 +26,35 @@ def read_text(rel_path: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def parse_js_dim_numbers(constants_src: str) -> dict:
-    dim_match = re.search(r"export const DIM = \{(.*?)\n\};", constants_src, re.S)
-    if not dim_match:
-        raise ValueError("Could not locate `export const DIM = { ... };` in src/constants.js")
-    body = dim_match.group(1)
-
-    dims = {}
-    for m in re.finditer(r"^\s*([A-Z0-9_]+)\s*:\s*(-?\d+(?:\.\d+)?)\s*,", body, re.M):
-        dims[m.group(1)] = float(m.group(2))
-
-    floor_match = re.search(r"FLOOR_Y\s*:\s*\[(.*?)\]", body, re.S)
-    if floor_match:
-        cleaned = re.sub(r"//.*", "", floor_match.group(1))
-        nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", cleaned)]
-        dims["FLOOR_Y"] = nums
-    return dims
+_JS_TOKEN_RE = re.compile(
+    r"""
+    '(?:\\.|[^'\\\n])*'       |  # single-quoted string
+    "(?:\\.|[^"\\\n])*"       |  # double-quoted string
+    `(?:\\.|[^`\\])*`          |  # template literal
+    /\*[\s\S]*?\*/               |  # block comment
+    //[^\n]*                          # line comment
+    """,
+    re.X,
+)
 
 
 def _strip_js_comments(src: str) -> str:
-    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
-    return re.sub(r"//[^\n]*", "", src)
+    """Strip // and /* */ comments while preserving string/template literals verbatim."""
+    def _repl(m: re.Match) -> str:
+        tok = m.group(0)
+        if tok.startswith("//") or tok.startswith("/*"):
+            return ""
+        return tok
+    return _JS_TOKEN_RE.sub(_repl, src)
 
 
-def parse_js_preset_keys(constants_src: str, export_name: str) -> list:
-    cleaned = _strip_js_comments(constants_src)
+def _extract_js_object_body(src: str, export_name: str) -> str:
+    cleaned = _strip_js_comments(src)
     m = re.search(rf"export\s+const\s+{re.escape(export_name)}\s*=\s*\{{", cleaned)
     if not m:
         raise ValueError(f"Could not locate `export const {export_name}` in src/constants.js")
     pos = m.end()
     depth = 1
-    keys = []
     n = len(cleaned)
     while pos < n and depth > 0:
         ch = cleaned[pos]
@@ -69,8 +67,57 @@ def parse_js_preset_keys(constants_src: str, export_name: str) -> list:
                 pos += 1
             pos += 1
             continue
-        if depth == 1:
-            km = re.match(r"\s*([a-zA-Z0-9_]+)\s*:\s*\{", cleaned[pos:])
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0:
+                return cleaned[m.end():pos]
+        pos += 1
+    raise ValueError(f"Unterminated object literal for `export const {export_name}`")
+
+
+def parse_js_dim_numbers(constants_src: str) -> dict:
+    body = _extract_js_object_body(constants_src, "DIM")
+
+    dims = {}
+    for m in re.finditer(r"^\s*([A-Z0-9_]+)\s*:\s*(-?\d+(?:\.\d+)?)\s*,?", body, re.M):
+        dims[m.group(1)] = float(m.group(2))
+
+    floor_match = re.search(r"FLOOR_Y\s*:\s*\[(.*?)\]", body, re.S)
+    if floor_match:
+        nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", floor_match.group(1))]
+        dims["FLOOR_Y"] = nums
+    return dims
+
+
+def parse_js_preset_keys(constants_src: str, export_name: str) -> list:
+    body = _extract_js_object_body(constants_src, export_name)
+    pos = 0
+    depth = 0
+    keys = []
+    n = len(body)
+    while pos < n:
+        ch = body[pos]
+        if ch in ("'", '"', '`'):
+            # Check for quoted top-level key before skipping string literal
+            if depth == 0:
+                qm = re.match(r'''(['"])([^'"\\]+)\1\s*:\s*\{''', body[pos:])
+                if qm:
+                    keys.append(qm.group(2))
+                    pos += qm.end()
+                    depth += 1
+                    continue
+            quote = ch
+            pos += 1
+            while pos < n and body[pos] != quote:
+                if body[pos] == '\\':
+                    pos += 1
+                pos += 1
+            pos += 1
+            continue
+        if depth == 0:
+            km = re.match(r"\s*([a-zA-Z0-9_$]+)\s*:\s*\{", body[pos:])
             if km:
                 keys.append(km.group(1))
                 pos += km.end()
@@ -108,21 +155,33 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
 
     # 2. Key scalar dimensions referenced in build_glb.py
     checks = [
+        ("BUILDING_HEIGHT", r"add_cylinder\(m_core,\s*\(0\.0,\s*15\.5,\s*0\.0\),\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
         ("CORE_RADIUS", r"add_cylinder\(m_core,\s*\(0\.0,\s*15\.5,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
-        ("CYL_GLASS_RADIUS", r"add_cylinder\(m_glass,\s*\(0\.0,\s*15\.5,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
+        ("CYL_RADIUS", r"ax0,\s*az0\s*=\s*(\d+(?:\.\d+)?)\s*\*\s*math\.sin"),
+        ("CYL_INNER_RADIUS", r"add_cylinder\(m_concrete,\s*\(0\.0,\s*yb\s*\+\s*0\.17,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
+        ("CYL_GLASS_RADIUS", r"add_cylinder\(m_glass,\s*\(0\.0,\s*[^)]+\),\s*(\d+(?:\.\d+)?)"),
         ("CYL_GLASS_RADIUS", r"add_cylinder\(m_wire_glass,\s*\(0\.0,\s*15\.5,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
+        ("CURTAIN_BAYS", r"# 24 Compound T-Fin[\s\S]*?for i in range\((\d+)\):"),
+        ("SLAB_THICKNESS", r"add_cylinder\(m_concrete,\s*\(0\.0,\s*yb\s*\+\s*0\.17,\s*0\.0\),\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
+        ("SPANDREL_HEIGHT", r"add_cylinder\(m_spandrel,\s*\(0\.0,\s*yb\s*\+\s*0\.26,\s*0\.0\),\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
         ("COLLAR_RADIUS", r"add_cylinder\(m_dark,\s*\(0\.0,\s*32\.1,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("BELT_RADIUS", r"add_cylinder\(m_belt,\s*\(0\.0,\s*34\.15,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("TOWER_BOTTOM", r"drum_bot,\s*drum_top\s*=\s*(\d+(?:\.\d+)?),\s*\d+(?:\.\d+)?"),
         ("TOWER_TOP", r"drum_bot,\s*drum_top\s*=\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
+        ("TOWER_INNER_RADIUS", r"add_cylinder\(m_dark,\s*\(0\.0,\s*drum_bot\s*\+\s*drum_h\s*\*\s*0\.5,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
+        ("TOWER_TUBE_RADIUS", r"add_cylinder\(m_neon_red,\s*\(math\.sin\(a\)\s*\*\s*(\d+(?:\.\d+)?)"),
+        ("TOWER_LATTICE_RADIUS", r"add_torus\(m_lattice,\s*drum_bot\s*\+\s*r\s*\*\s*row_h,\s*(\d+(?:\.\d+)?)"),
         ("TOWER_COLS", r"cols,\s*rows\s*=\s*(\d+),\s*\d+"),
         ("TOWER_ROWS", r"cols,\s*rows\s*=\s*\d+,\s*(\d+)"),
+        ("DIAMOND_FACES", r"diamond_tubes\s*=\s*[^\n]+\n\s*for\s+k\s+in\s+range\((\d+)\):"),
         ("DIAMOND_RADIUS", r"add_curved_three_diamond\(m_diamond,\s*a,\s*(\d+(?:\.\d+)?)"),
         ("DIAMOND_CENTER_Y", r"add_curved_three_diamond\(m_diamond,\s*a,\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
         ("DIAMOND_LENGTH", r"add_curved_three_diamond\([^\n]*length=(\d+(?:\.\d+)?)"),
         ("DIAMOND_HALF_W", r"add_curved_three_diamond\([^\n]*half_w=(\d+(?:\.\d+)?)"),
         ("DIAMOND_DEPTH", r"add_curved_three_diamond\([^\n]*depth=(\d+(?:\.\d+)?)"),
         ("WING_ANGLE", r"wing_ang\s*=\s*(\d+(?:\.\d+)?)"),
+        ("WING_THICKNESS", r"add_box\(m_rear_stone,\s*w_pt\([^)]+\),\s*\(\d+(?:\.\d+)?,\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)\)"),
+        ("WING_HEIGHT", r"add_box\(m_rear_stone,\s*w_pt\([^)]+\),\s*\(\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?),\s*\d+(?:\.\d+)?\)"),
         ("REAR_WING_ROT_Y", r"r_ry\s*=\s*(\d+(?:\.\d+)?)"),
         ("REAR_WING_OFFSET_X", r"add_box\(m_rear_stone,\s*\((-?\d+(?:\.\d+)?),\s*15\.6,\s*-?\d+(?:\.\d+)?\)"),
         ("REAR_WING_OFFSET_Z", r"add_box\(m_rear_stone,\s*\(-?\d+(?:\.\d+)?,\s*15\.6,\s*(-?\d+(?:\.\d+)?)\)"),
@@ -131,7 +190,8 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
         ("REAR_WING_DEPTH", r"add_box\(m_rear_stone,\s*\([^)]+\),\s*\(\d+(?:\.\d+)?,\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)\),\s*rot_y=r_ry"),
     ]
 
-    verified_count = 1  # FLOOR_Y
+    verified_assertions = 1  # FLOOR_Y
+    verified_keys = {"FLOOR_Y"}
     for key, regex in checks:
         m = re.search(regex, glb_src)
         if not m:
@@ -144,9 +204,10 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
         elif abs(glb_val - js_val) > 1e-4:
             errors.append(f"{key} mismatch: constants.js={js_val} vs build_glb.py={glb_val}")
         else:
-            verified_count += 1
+            verified_assertions += 1
+            verified_keys.add(key)
 
-    return errors, verified_count
+    return errors, len(verified_keys), verified_assertions
 
 
 def check_html_presets(constants_src: str, html_src: str) -> list:
@@ -190,7 +251,7 @@ def check_three_esm_hygiene() -> list:
     for js_file in sorted((ROOT / "src").rglob("*.js")):
         txt = _strip_js_comments(js_file.read_text(encoding="utf-8"))
         rel = js_file.relative_to(ROOT)
-        if "THREE." in txt and "import * as THREE from 'three'" not in txt:
+        if "THREE." in txt and not re.search(r'''import\s+\*\s+as\s+THREE\s+from\s+['"]three['"]''', txt):
             errors.append(f"{rel}: uses THREE.* without `import * as THREE from 'three'`")
         if "sRGBEncoding" in txt or "outputEncoding" in txt:
             errors.append(f"{rel}: contains deprecated r128 encoding API (use SRGBColorSpace/outputColorSpace)")
@@ -226,7 +287,7 @@ def main() -> int:
     dims = parse_js_dim_numbers(constants_src)
 
     all_errors = []
-    glb_errors, verified_dim_checks = check_glb_dimension_sync(dims, glb_src)
+    glb_errors, verified_unique_dims, verified_assertions = check_glb_dimension_sync(dims, glb_src)
     all_errors.extend(glb_errors)
     all_errors.extend(check_html_presets(constants_src, html_src))
     all_errors.extend(check_legacy_scripts(html_src))
@@ -234,7 +295,7 @@ def main() -> int:
     plan_errors, done, total = check_fidelity_plan(plan_src)
     all_errors.extend(plan_errors)
 
-    print(f"[check_sync] Dimensions verified: {verified_dim_checks} checks (out of {len(dims)} DIM constants)")
+    print(f"[check_sync] Dimensions verified: {verified_unique_dims}/{len(dims)} unique DIM constants ({verified_assertions} assertions)")
     print(f"[check_sync] Fidelity Plan progress: {done}/{total} completed")
 
     if all_errors:
