@@ -1,17 +1,38 @@
 // 1963 Mitsubishi Electric "Electronic Brain" (電子頭脳) Neon Sequencer
-// Reproduces documented historical lighting states & music-synchronized rhythm waves.
+// Reproduces documented historical lighting states, electromechanical relay flasher snap +
+// phosphor afterglow physics (F-15), and real Web Audio AnalyserNode FFT music sync (F-16).
 
 export function createNeonSequencer({ neonTower, collar, building, banners }) {
+  const { rows, cols } = neonTower;
+  const totalCells = rows * cols;
+
   let mode = 'auto';
   let timePreset = { neonOn: true, interiorBrightness: 1.0, id: 'night' };
   let modeStartTime = 0;
+  let lastT = null;
+
+  // F-15: Per-cell & per-diamond-arm physical luminance buffers for relay snap + phosphor afterglow
+  const cellState = new Float32Array(totalCells * 3);
+  const targetCells = new Float32Array(totalCells * 3);
+  const diamondArmState = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+
+  // F-16: Web Audio API synth + real-time FFT AnalyserNode
   let audioEnabled = false;
   let audioCtx = null;
+  let masterGain = null;
+  let analyser = null;
+  let fftBins = null;
+  let noiseBuffer = null;
   let nextBeatTime = 0;
   let beatIndex = 0;
 
-  // 1960s Ginza jazz-chime pentatonic/major chord progression for optional Web Audio sync
+  // 1960s Ginza jazz-chime progression (melody + walking bass)
   const CHIME_NOTES = [523.25, 659.25, 783.99, 880.0, 1046.5, 783.99, 659.25, 587.33];
+  const BASS_NOTES = [130.81, 146.83, 164.81, 174.61, 196.0, 174.61, 164.81, 146.83];
 
   function setMode(newMode, nowSec) {
     mode = newMode;
@@ -22,12 +43,41 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     timePreset = presetObj;
   }
 
+  function ensureAudioGraph() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return false;
+    if (!audioCtx) {
+      audioCtx = new AudioCtx();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.85;
+
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.68;
+      analyser.minDecibels = -85;
+      analyser.maxDecibels = -18;
+      fftBins = new Uint8Array(analyser.frequencyBinCount);
+
+      masterGain.connect(analyser);
+      analyser.connect(audioCtx.destination);
+
+      // Short white-noise buffer for subtle 1960s brush hi-hat accents (high FFT bands)
+      const bufLen = Math.floor(audioCtx.sampleRate * 0.08);
+      noiseBuffer = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+    return true;
+  }
+
   function toggleAudio() {
     if (!audioEnabled) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        if (!audioCtx) audioCtx = new AudioCtx();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
+      if (ensureAudioGraph()) {
         audioEnabled = true;
         nextBeatTime = audioCtx.currentTime + 0.05;
       }
@@ -38,24 +88,117 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
   }
 
   function triggerSynthBeat(ctx, t, idx) {
+    // 1. Mid/High melodic jazz chime (triangle + soft 2nd harmonic)
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
     const freq = CHIME_NOTES[idx % CHIME_NOTES.length];
     osc.frequency.setValueAtTime(freq, t);
-
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.055, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
-
+    gain.gain.exponentialRampToValueAtTime(0.06, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(masterGain);
     osc.start(t);
-    osc.stop(t + 0.38);
+    osc.stop(t + 0.36);
+
+    // 2. Low-end walking bass / soft kick on even beats (drives lower FFT bins)
+    if (idx % 2 === 0) {
+      const bassOsc = ctx.createOscillator();
+      const bassGain = ctx.createGain();
+      bassOsc.type = 'sine';
+      const bFreq = BASS_NOTES[(idx >> 1) % BASS_NOTES.length];
+      bassOsc.frequency.setValueAtTime(bFreq * 1.15, t);
+      bassOsc.frequency.exponentialRampToValueAtTime(bFreq, t + 0.06);
+      bassGain.gain.setValueAtTime(0.0001, t);
+      bassGain.gain.exponentialRampToValueAtTime(0.11, t + 0.012);
+      bassGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      bassOsc.connect(bassGain);
+      bassGain.connect(masterGain);
+      bassOsc.start(t);
+      bassOsc.stop(t + 0.30);
+    }
+
+    // 3. Crisp brush hi-hat accent on off-beats (drives upper FFT bins)
+    if (noiseBuffer && idx % 2 === 1) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(5200, t);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, t);
+      nGain.gain.exponentialRampToValueAtTime(0.032, t + 0.005);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+      noise.connect(hp);
+      hp.connect(nGain);
+      nGain.connect(masterGain);
+      noise.start(t);
+      noise.stop(t + 0.075);
+    }
+  }
+
+  function setTargetCell(r, c, red, grn, blu) {
+    const base = (r * cols + c) * 3;
+    targetCells[base] = red;
+    targetCells[base + 1] = grn;
+    targetCells[base + 2] = blu;
+  }
+
+  // F-15: Apply electromechanical relay snap ignition + phosphor afterglow decay to all 432 cells
+  function flushCellsWithRelayPhysics(dt, t) {
+    // Fast relay contact snap (~22ms rise); phosphor-coated tubes (G/B) linger slightly longer than pure neon red
+    const snapAlpha = 1.0 - Math.exp(-dt * 45.0);
+    const decayRed = 1.0 - Math.exp(-dt * 16.5);
+    const decayPhosphor = 1.0 - Math.exp(-dt * 10.5);
+    // Subtle 50 Hz East-Japan mains AC ripple (barely perceptible living gas-discharge shimmer)
+    const acRipple = 0.985 + 0.015 * Math.sin(t * 62.83);
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const idx = (r * cols + c) * 3;
+        for (let ch = 0; ch < 3; ch++) {
+          const cur = cellState[idx + ch];
+          const tgt = targetCells[idx + ch];
+          const alpha = tgt >= cur ? snapAlpha : (ch === 0 ? decayRed : decayPhosphor);
+          cellState[idx + ch] = cur + (tgt - cur) * alpha;
+        }
+        neonTower.setCellColor(
+          r,
+          c,
+          cellState[idx] * acRipple,
+          cellState[idx + 1] * acRipple,
+          cellState[idx + 2] * acRipple
+        );
+      }
+    }
+    neonTower.commitCells();
+  }
+
+  // F-15: Apply relay snap + afterglow to the 3x3 independent Three-Diamond arm luminance states
+  function applyDiamondWithRelayPhysics(hexColor, baseIntensity, targetArms, faceScales, dt) {
+    const snapAlpha = 1.0 - Math.exp(-dt * 42.0);
+    const decayAlpha = 1.0 - Math.exp(-dt * 11.5);
+    const outArms = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+
+    for (let f = 0; f < 3; f++) {
+      const fScale = faceScales ? (faceScales[f] ?? 1.0) : 1.0;
+      const srcArms = Array.isArray(targetArms[0]) ? (targetArms[f] || [1, 1, 1]) : targetArms;
+      for (let a = 0; a < 3; a++) {
+        const tgt = (srcArms[a] ?? 1.0) * fScale;
+        const cur = diamondArmState[f][a];
+        const next = cur + (tgt - cur) * (tgt >= cur ? snapAlpha : decayAlpha);
+        diamondArmState[f][a] = next;
+        outArms[f][a] = next;
+      }
+    }
+    neonTower.setDiamondState(hexColor, baseIntensity, outArms, [1, 1, 1]);
   }
 
   function fillDaytimeOff() {
-    const { rows, cols } = neonTower;
+    cellState.fill(0);
+    targetCells.fill(0);
+    for (let f = 0; f < 3; f++) diamondArmState[f].fill(0);
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         neonTower.setCellColor(r, c, 0, 0, 0, true);
@@ -71,56 +214,50 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     banners.setBrightness(timePreset.interiorBrightness);
   }
 
-  function renderFullRed(t, duskContrast) {
-    const { rows, cols } = neonTower;
+  function renderFullRed(t, dt, duskContrast) {
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const flicker = 0.94 + 0.06 * Math.sin(t * 7.0 + r * 0.8 + c * 0.4);
-        neonTower.setCellColor(r, c, 1.55 * flicker, 0.14 * flicker, 0.05 * flicker);
+        setTargetCell(r, c, 1.55 * flicker, 0.14 * flicker, 0.05 * flicker);
       }
     }
-    neonTower.commitCells();
+    flushCellsWithRelayPhysics(dt, t);
     if (duskContrast) {
-      // Historically documented 1963 twilight cycle: dark silhouette (F922C0A6) -> deep crimson (5E72798F) -> golden-amber
       const cyc = (t * 0.22) % 3.0;
       if (cyc < 1.0) {
-        neonTower.setDiamondState(0x1a1a1c, 0.0);
+        applyDiamondWithRelayPhysics(0x1a1a1c, 0.0, [0, 0, 0], null, dt);
       } else if (cyc < 2.0) {
-        neonTower.setDiamondState(0xe82012, 1.9);
+        applyDiamondWithRelayPhysics(0xe82012, 1.9, [1, 1, 1], null, dt);
       } else {
-        neonTower.setDiamondState(0xff9818, 2.1);
+        applyDiamondWithRelayPhysics(0xff9818, 2.1, [1, 1, 1], null, dt);
       }
       neonTower.setTowerSpill(0xff4418, 1.2);
     } else {
-      // Night Full Red (0D43AFB1 & 7.pdf): vivid golden-amber Three-Diamond popping against deep red drum
       const glow = 0.94 + 0.06 * Math.sin(t * 3.2);
-      neonTower.setDiamondState(0xff9e18, 2.2 * glow);
+      applyDiamondWithRelayPhysics(0xff9e18, 2.2 * glow, [1, 1, 1], null, dt);
       neonTower.setTowerSpill(0xff3314, 1.8);
     }
   }
 
-  function renderRedBlue(t) {
-    const { rows, cols } = neonTower;
+  function renderRedBlue(t, dt) {
     for (let r = 0; r < rows; r++) {
       const isTop = r >= rows / 2;
       for (let c = 0; c < cols; c++) {
         const pulse = 0.92 + 0.08 * Math.sin(t * 4.5 + c * 0.35);
         if (isTop) {
-          neonTower.setCellColor(r, c, 1.6 * pulse, 0.12 * pulse, 0.06 * pulse);
+          setTargetCell(r, c, 1.6 * pulse, 0.12 * pulse, 0.06 * pulse);
         } else {
-          neonTower.setCellColor(r, c, 0.08 * pulse, 0.48 * pulse, 1.65 * pulse);
+          setTargetCell(r, c, 0.08 * pulse, 0.48 * pulse, 1.65 * pulse);
         }
       }
     }
-    neonTower.commitCells();
-    // Red/Blue two-tone (E3F6BCFE): bright golden-yellow Three-Diamond with vivid 3D neon tubes
+    flushCellsWithRelayPhysics(dt, t);
     const rbGlow = 0.93 + 0.07 * Math.sin(t * 4.0);
-    neonTower.setDiamondState(0xffb420, 2.35 * rbGlow);
+    applyDiamondWithRelayPhysics(0xffb420, 2.35 * rbGlow, [1, 1, 1], null, dt);
     neonTower.setTowerSpill(0xcc44aa, 1.9);
   }
 
-  function renderMulticolor(t) {
-    const { rows, cols } = neonTower;
+  function renderMulticolor(t, dt) {
     const palette = [
       [1.55, 0.32, 0.24], // coral red
       [1.45, 1.38, 1.25], // warm white
@@ -130,15 +267,15 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     ];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const wave = (c * 0.28 + r * 0.45 - t * 1.6) % palette.length;
+        // Stepped relay-quantized wave for authentic 1963 electromechanical flasher feel
+        const wave = (c * 0.28 + r * 0.45 - Math.floor(t * 6.0) * 0.27) % palette.length;
         const idxA = ((Math.floor(wave) % palette.length) + palette.length) % palette.length;
         const idxB = (idxA + 1) % palette.length;
         const frac = wave - Math.floor(wave);
         const f = frac < 0 ? frac + 1 : frac;
-
         const ca = palette[idxA];
         const cb = palette[idxB];
-        neonTower.setCellColor(
+        setTargetCell(
           r,
           c,
           ca[0] + (cb[0] - ca[0]) * f,
@@ -147,43 +284,40 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
         );
       }
     }
-    neonTower.commitCells();
-    // Multicolor Neo-Color (DAB3D1BA): vivid vermilion-red Three-Diamond contrasting pastel mosaic
-    neonTower.setDiamondState(0xff2c12, 2.25);
+    flushCellsWithRelayPhysics(dt, t);
+    applyDiamondWithRelayPhysics(0xff2c12, 2.25, [1, 1, 1], null, dt);
     neonTower.setTowerSpill(0xff8866, 2.0);
   }
 
-  function renderSpiralChase(t) {
-    const { rows, cols } = neonTower;
+  function renderSpiralChase(t, dt) {
+    // Quantize chase step at 12 Hz (relay drum clock) — afterglow smoothly bridges steps
+    const qStep = Math.floor(t * 12.0) / 12.0;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const phase = (c / cols) * Math.PI * 6 + r * 0.42 - t * 3.4;
-        const s = 0.5 + 0.5 * Math.sin(phase);
-        const s2 = 0.5 + 0.5 * Math.cos(phase * 0.5 - t);
-        neonTower.setCellColor(
+        const phase = (c / cols) * Math.PI * 6 + r * 0.42 - qStep * 3.4;
+        const on = Math.sin(phase) > -0.05 ? 1.0 : 0.0;
+        const s2 = 0.5 + 0.5 * Math.cos(phase * 0.5 - qStep);
+        setTargetCell(
           r,
           c,
-          0.35 + 1.3 * s,
-          0.18 + 0.85 * s2 * s,
-          0.15 + 1.2 * (1 - s)
+          0.18 + 1.45 * on,
+          0.10 + 0.85 * s2 * on,
+          0.15 + 1.25 * (1.0 - on)
         );
       }
     }
-    neonTower.commitCells();
-    // Spiral chase: clockwise 3-arm sequential flash + bright white-gold full glow (image_6ac159)
-    const spStep = Math.floor((t * 2.2) % 6);
+    flushCellsWithRelayPhysics(dt, t);
+    const spStep = Math.floor((t * 2.4) % 6);
     const spArms = spStep < 3
-      ? [spStep === 0 ? 1.0 : 0.25, spStep === 1 ? 1.0 : 0.25, spStep === 2 ? 1.0 : 0.25]
+      ? [spStep === 0 ? 1.0 : 0.14, spStep === 1 ? 1.0 : 0.14, spStep === 2 ? 1.0 : 0.14]
       : [1.0, 1.0, 1.0];
-    // 3-face independent rotational wave across the 120-deg Three-Diamonds (F-14)
     const faceWave = [0, 1, 2].map((f) => 0.72 + 0.28 * Math.sin(t * 2.8 - f * (2 * Math.PI / 3)));
-    neonTower.setDiamondState(spStep < 3 ? 0xffa820 : 0xffe49c, 2.3, spArms, faceWave);
+    applyDiamondWithRelayPhysics(spStep < 3 ? 0xffa820 : 0xffe49c, 2.3, spArms, faceWave, dt);
     neonTower.setTowerSpill(0xff6644, 2.0);
   }
 
-  function renderOpeningCeremony(t) {
+  function renderOpeningCeremony(t, dt) {
     const elapsed = (t - modeStartTime) % 17.5;
-    const { rows, cols } = neonTower;
 
     // 1963.1.13 Opening Ceremony: Frankie Sakai's exterior gondola ascends 1F -> RF in sync with floor light-up (F-13)
     const gondolaFrac = Math.max(0, Math.min(1, (elapsed - 0.3) / 7.2));
@@ -191,88 +325,120 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
 
     for (let f = 0; f < 9; f++) {
       const floorOnTime = 0.5 + f * 0.78;
-      const lit = elapsed >= floorOnTime ? Math.min(1, (elapsed - floorOnTime) / 0.25) : 0.04;
+      // Relay snap per floor
+      const lit = elapsed >= floorOnTime ? 1.0 : 0.04;
       building.setFloorBrightness(f, lit * timePreset.interiorBrightness);
     }
 
-    const collarLit = elapsed >= 7.6 ? Math.min(1, (elapsed - 7.6) / 0.4) : 0.0;
+    const collarLit = elapsed >= 7.6 ? 1.0 : 0.0;
     collar.setLighting(collarLit > 0.05, collarLit);
     banners.setBrightness(collarLit * timePreset.interiorBrightness);
 
     const towerProgress = Math.max(0, Math.min(1, (elapsed - 8.6) / 2.2));
-    const litRows = towerProgress * rows;
+    const litRows = Math.floor(towerProgress * (rows + 0.99));
     for (let r = 0; r < rows; r++) {
-      const rowIntensity = Math.max(0, Math.min(1, litRows - r));
+      const rowOn = r < litRows ? 1.0 : 0.0;
       for (let c = 0; c < cols; c++) {
-        const shimmer = 0.92 + 0.08 * Math.sin(t * 6 + c * 0.5 + r);
-        neonTower.setCellColor(
+        const shimmer = 0.93 + 0.07 * Math.sin(t * 6 + c * 0.5 + r);
+        setTargetCell(
           r,
           c,
-          0.08 + 1.48 * rowIntensity * shimmer,
-          0.06 + 0.72 * rowIntensity * shimmer,
-          0.06 + 0.48 * rowIntensity * shimmer
+          0.06 + 1.50 * rowOn * shimmer,
+          0.05 + 0.74 * rowOn * shimmer,
+          0.05 + 0.48 * rowOn * shimmer
         );
       }
     }
-    neonTower.commitCells();
+    flushCellsWithRelayPhysics(dt, t);
 
-    // 1963.1.13 Opening Ceremony: sequential 3-arm clockwise ignition (10.6s -> 11.0s -> 11.4s) then full golden hold
-    const arm0 = elapsed >= 10.6 ? Math.min(1, (elapsed - 10.6) / 0.35) : 0.0;
-    const arm1 = elapsed >= 11.0 ? Math.min(1, (elapsed - 11.0) / 0.35) : 0.0;
-    const arm2 = elapsed >= 11.4 ? Math.min(1, (elapsed - 11.4) / 0.35) : 0.0;
-    neonTower.setDiamondState(0xffa418, 2.35, [arm0, arm1, arm2]);
+    // Sequential 3-arm clockwise relay ignition (10.6s -> 11.0s -> 11.4s)
+    const arm0 = elapsed >= 10.6 ? 1.0 : 0.0;
+    const arm1 = elapsed >= 11.0 ? 1.0 : 0.0;
+    const arm2 = elapsed >= 11.4 ? 1.0 : 0.0;
+    applyDiamondWithRelayPhysics(0xffa418, 2.35, [arm0, arm1, arm2], null, dt);
     neonTower.setTowerSpill(0xff8844, 2.1 * towerProgress);
   }
 
-  function renderMusicSync(t) {
-    if (audioEnabled && audioCtx && audioCtx.state === 'running') {
+  function renderMusicSync(t, dt) {
+    const useLiveFFT = Boolean(audioEnabled && audioCtx && analyser && fftBins && audioCtx.state === 'running');
+    if (useLiveFFT) {
       while (nextBeatTime < audioCtx.currentTime + 0.12) {
         triggerSynthBeat(audioCtx, nextBeatTime, beatIndex);
         beatIndex++;
         nextBeatTime += 0.25;
       }
+      analyser.getByteFrequencyData(fftBins);
     }
 
-    const { rows, cols } = neonTower;
-    const beatPhase = t * 2.0;
+    // Compute 12 logarithmic frequency band energies (mirrored across 36 columns = 3x 12-band faces)
+    const bandEnergy = new Float32Array(12);
+    let lowBandSum = 0;
+    if (useLiveFFT) {
+      // Logarithmic bin ranges spanning 0..63 of 128 FFT bins
+      const binEdges = [1, 2, 3, 5, 7, 10, 14, 19, 25, 33, 44, 58, 76];
+      for (let b = 0; b < 12; b++) {
+        let sum = 0;
+        const b0 = binEdges[b];
+        const b1 = Math.min(fftBins.length, binEdges[b + 1]);
+        for (let k = b0; k < b1; k++) sum += fftBins[k];
+        const avg = sum / Math.max(1, b1 - b0) / 255.0;
+        // Boost mid/upper sensitivity so chime & hi-hat sparkle visually
+        const boost = 1.15 + b * 0.12;
+        bandEnergy[b] = Math.min(1.0, Math.pow(avg * boost, 0.85));
+        if (b < 3) lowBandSum += bandEnergy[b];
+      }
+      lowBandSum /= 3.0;
+    } else {
+      // Muted demo fallback (quantized rhythmic bars until user enables Web Audio)
+      const qBeat = Math.floor(t * 8.0) * 0.25;
+      for (let b = 0; b < 12; b++) {
+        const norm = Math.abs((b - 5.5) / 5.5);
+        bandEnergy[b] = 0.28 + 0.68 * Math.abs(Math.sin(qBeat * Math.PI + norm * 2.4) * Math.cos(qBeat * Math.PI * 0.5 - b * 0.28));
+      }
+      lowBandSum = (bandEnergy[0] + bandEnergy[1] + bandEnergy[2]) / 3.0;
+    }
+
     for (let c = 0; c < cols; c++) {
-      const band = Math.abs(((c % 12) - 5.5) / 5.5);
-      const energy =
-        0.35 +
-        0.65 *
-          Math.abs(
-            Math.sin(beatPhase * Math.PI + band * 2.4) *
-              Math.cos(beatPhase * Math.PI * 0.5 - c * 0.18)
-          );
-      const barHeight = Math.max(2, energy * rows);
+      const bIdx = c % 12;
+      const energy = bandEnergy[bIdx];
+      const barHeight = Math.max(1, Math.round(energy * rows));
 
       for (let r = 0; r < rows; r++) {
         if (r < barHeight) {
           const hFrac = r / rows;
           if (hFrac < 0.4) {
-            neonTower.setCellColor(r, c, 0.15, 0.65, 1.65);
+            setTargetCell(r, c, 0.15, 0.65, 1.65);
           } else if (hFrac < 0.72) {
-            neonTower.setCellColor(r, c, 1.55, 0.95, 0.22);
+            setTargetCell(r, c, 1.55, 0.95, 0.22);
           } else {
-            neonTower.setCellColor(r, c, 1.7, 0.22, 0.12);
+            setTargetCell(r, c, 1.70, 0.22, 0.12);
           }
         } else {
-          neonTower.setCellColor(r, c, 0.14, 0.08, 0.16);
+          setTargetCell(r, c, 0.08, 0.05, 0.10);
         }
       }
     }
-    neonTower.commitCells();
-    const beatPulse = 0.75 + 0.25 * Math.pow(Math.max(0, Math.sin(beatPhase * Math.PI)), 2);
-    // Music-Sync: 3-arm clockwise beat chase + 4th-beat all-3 golden flash
-    const mStep = Math.floor(beatPhase) % 4;
+    flushCellsWithRelayPhysics(dt, t);
+
+    const beatPulse = 0.72 + 0.35 * Math.min(1.0, lowBandSum * 1.25);
+    const stepClock = useLiveFFT ? beatIndex : Math.floor(t * 4.0);
+    const mStep = stepClock % 4;
     const mArms = mStep < 3
-      ? [mStep === 0 ? 1.0 : 0.22, mStep === 1 ? 1.0 : 0.22, mStep === 2 ? 1.0 : 0.22]
+      ? [mStep === 0 ? 1.0 : 0.18, mStep === 1 ? 1.0 : 0.18, mStep === 2 ? 1.0 : 0.18]
       : [1.0, 1.0, 1.0];
-    neonTower.setDiamondState(0xffa21a, 2.35 * beatPulse, mArms);
+    const facePulse = [
+      0.85 + 0.15 * bandEnergy[1],
+      0.85 + 0.15 * bandEnergy[5],
+      0.85 + 0.15 * bandEnergy[9],
+    ];
+    applyDiamondWithRelayPhysics(0xffa21a, 2.35 * beatPulse, mArms, facePulse, dt);
     neonTower.setTowerSpill(0xff6633, 2.0 * beatPulse);
   }
 
   function update(t) {
+    const dt = lastT === null ? 0.016 : Math.max(0.001, Math.min(0.05, t - lastT));
+    lastT = t;
+
     if (!timePreset.neonOn) {
       fillDaytimeOff();
       return;
@@ -281,7 +447,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     neonTower.setBeacon(Math.sin(t * 2.4) > -0.2);
 
     if (mode === 'opening1963') {
-      renderOpeningCeremony(t);
+      renderOpeningCeremony(t, dt);
       return;
     }
 
@@ -293,19 +459,19 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     const duskContrast = timePreset.id === 'dusk';
 
     if (mode === 'fullRed') {
-      renderFullRed(t, duskContrast);
+      renderFullRed(t, dt, duskContrast);
     } else if (mode === 'redBlue') {
-      renderRedBlue(t);
+      renderRedBlue(t, dt);
     } else if (mode === 'multicolor') {
-      renderMulticolor(t);
+      renderMulticolor(t, dt);
     } else if (mode === 'musicSync') {
-      renderMusicSync(t);
+      renderMusicSync(t, dt);
     } else {
       const seg = Math.floor((t - modeStartTime) / 7.0) % 4;
-      if (seg === 0) renderFullRed(t, duskContrast);
-      else if (seg === 1) renderRedBlue(t);
-      else if (seg === 2) renderMulticolor(t);
-      else renderSpiralChase(t);
+      if (seg === 0) renderFullRed(t, dt, duskContrast);
+      else if (seg === 1) renderRedBlue(t, dt);
+      else if (seg === 2) renderMulticolor(t, dt);
+      else renderSpiralChase(t, dt);
     }
   }
 
