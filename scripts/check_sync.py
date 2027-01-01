@@ -79,6 +79,7 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
     checks = [
         ("CORE_RADIUS", r"add_cylinder\(m_core,\s*\(0\.0,\s*15\.5,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("CYL_GLASS_RADIUS", r"add_cylinder\(m_glass,\s*\(0\.0,\s*15\.5,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
+        ("CYL_GLASS_RADIUS", r"add_cylinder\(m_wire_glass,\s*\(0\.0,\s*15\.5,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("COLLAR_RADIUS", r"add_cylinder\(m_dark,\s*\(0\.0,\s*32\.1,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("BELT_RADIUS", r"add_cylinder\(m_belt,\s*\(0\.0,\s*34\.15,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("TOWER_BOTTOM", r"drum_bot,\s*drum_top\s*=\s*(\d+(?:\.\d+)?),\s*\d+(?:\.\d+)?"),
@@ -87,10 +88,19 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
         ("TOWER_ROWS", r"cols,\s*rows\s*=\s*\d+,\s*(\d+)"),
         ("DIAMOND_RADIUS", r"add_curved_three_diamond\(m_diamond,\s*a,\s*(\d+(?:\.\d+)?)"),
         ("DIAMOND_CENTER_Y", r"add_curved_three_diamond\(m_diamond,\s*a,\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
+        ("DIAMOND_LENGTH", r"add_curved_three_diamond\([^\n]*length=(\d+(?:\.\d+)?)"),
+        ("DIAMOND_HALF_W", r"add_curved_three_diamond\([^\n]*half_w=(\d+(?:\.\d+)?)"),
+        ("DIAMOND_DEPTH", r"add_curved_three_diamond\([^\n]*depth=(\d+(?:\.\d+)?)"),
         ("WING_ANGLE", r"wing_ang\s*=\s*(\d+(?:\.\d+)?)"),
         ("REAR_WING_ROT_Y", r"r_ry\s*=\s*(\d+(?:\.\d+)?)"),
+        ("REAR_WING_OFFSET_X", r"add_box\(m_rear_stone,\s*\((-?\d+(?:\.\d+)?),\s*15\.6,\s*-?\d+(?:\.\d+)?\)"),
+        ("REAR_WING_OFFSET_Z", r"add_box\(m_rear_stone,\s*\(-?\d+(?:\.\d+)?,\s*15\.6,\s*(-?\d+(?:\.\d+)?)\)"),
+        ("REAR_WING_WIDTH", r"add_box\(m_rear_stone,\s*\([^)]+\),\s*\((\d+(?:\.\d+)?),\s*\d+(?:\.\d+)?,\s*\d+(?:\.\d+)?\),\s*rot_y=r_ry"),
+        ("REAR_WING_HEIGHT", r"add_box\(m_rear_stone,\s*\([^)]+\),\s*\(\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?),\s*\d+(?:\.\d+)?\),\s*rot_y=r_ry"),
+        ("REAR_WING_DEPTH", r"add_box\(m_rear_stone,\s*\([^)]+\),\s*\(\d+(?:\.\d+)?,\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)\),\s*rot_y=r_ry"),
     ]
 
+    verified_count = 1  # FLOOR_Y
     for key, regex in checks:
         m = re.search(regex, glb_src)
         if not m:
@@ -102,8 +112,10 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
             errors.append(f"constants.js: missing {key}")
         elif abs(glb_val - js_val) > 1e-4:
             errors.append(f"{key} mismatch: constants.js={js_val} vs build_glb.py={glb_val}")
+        else:
+            verified_count += 1
 
-    return errors
+    return errors, verified_count
 
 
 def check_html_presets(constants_src: str, html_src: str) -> list:
@@ -183,14 +195,15 @@ def main() -> int:
     dims = parse_js_dim_numbers(constants_src)
 
     all_errors = []
-    all_errors.extend(check_glb_dimension_sync(dims, glb_src))
+    glb_errors, verified_dim_checks = check_glb_dimension_sync(dims, glb_src)
+    all_errors.extend(glb_errors)
     all_errors.extend(check_html_presets(constants_src, html_src))
     all_errors.extend(check_legacy_scripts(html_src))
     all_errors.extend(check_three_esm_hygiene())
     plan_errors, done, total = check_fidelity_plan(plan_src)
     all_errors.extend(plan_errors)
 
-    print(f"[check_sync] Dimensions checked: {len(dims)} constants")
+    print(f"[check_sync] Dimensions verified: {verified_dim_checks} checks (out of {len(dims)} DIM constants)")
     print(f"[check_sync] Fidelity Plan progress: {done}/{total} completed")
 
     if all_errors:
