@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DIM } from '../constants.js';
 import { createRicohWatch3DLetters } from '../core/geometry.js';
+import { createTenantSignTexture, createCornerstonePlaqueTexture } from '../core/materials.js';
 
 function createVintageCarSilhouette(bodyColorHex, materials) {
   const car = new THREE.Group();
@@ -481,55 +482,318 @@ export function buildMainBuilding(materials) {
   rearGlass.renderOrder = 2;
   root.add(rearGlass);
 
+  // F-21a: Extruded Compound Stainless Curtain-Wall Mullions (instanced to save 68 draw calls)
   const mCoreGeo = new THREE.BoxGeometry(0.11, DIM.BUILDING_HEIGHT, 0.16);
   const mFinGeo = new THREE.BoxGeometry(0.042, DIM.BUILDING_HEIGHT, 0.24);
   const mGasketGeo = new THREE.BoxGeometry(0.15, DIM.BUILDING_HEIGHT, 0.06);
+  const mNoseGeo = new THREE.BoxGeometry(0.062, DIM.BUILDING_HEIGHT, 0.036);
+
+  const mCoreInst = new THREE.InstancedMesh(mCoreGeo, materials.stainless, DIM.CURTAIN_BAYS);
+  const mFinInst = new THREE.InstancedMesh(mFinGeo, materials.stainless, DIM.CURTAIN_BAYS);
+  const mGaskInst = new THREE.InstancedMesh(mGasketGeo, materials.gasketRubber, DIM.CURTAIN_BAYS);
+  const mNoseInst = new THREE.InstancedMesh(mNoseGeo, materials.stainless, DIM.CURTAIN_BAYS);
+  mCoreInst.castShadow = true;
 
   for (let i = 0; i < DIM.CURTAIN_BAYS; i++) {
     const a = (i / DIM.CURTAIN_BAYS) * Math.PI * 2;
     const sinA = Math.sin(a);
     const cosA = Math.cos(a);
 
-    const mCore = new THREE.Mesh(mCoreGeo, materials.stainless);
-    mCore.position.set(sinA * (DIM.CYL_RADIUS - 0.02), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_RADIUS - 0.02));
-    mCore.rotation.y = a;
-    mCore.castShadow = true;
+    dummy.scale.set(1, 1, 1);
+    dummy.rotation.set(0, a, 0);
 
-    const mFin = new THREE.Mesh(mFinGeo, materials.stainless);
-    mFin.position.set(sinA * (DIM.CYL_RADIUS + 0.06), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_RADIUS + 0.06));
-    mFin.rotation.y = a;
+    dummy.position.set(sinA * (DIM.CYL_RADIUS - 0.02), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_RADIUS - 0.02));
+    dummy.updateMatrix();
+    mCoreInst.setMatrixAt(i, dummy.matrix);
 
-    const mGask = new THREE.Mesh(mGasketGeo, materials.gasketRubber);
-    mGask.position.set(sinA * (DIM.CYL_GLASS_RADIUS + 0.01), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_GLASS_RADIUS + 0.01));
-    mGask.rotation.y = a;
+    dummy.position.set(sinA * (DIM.CYL_RADIUS + 0.06), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_RADIUS + 0.06));
+    dummy.updateMatrix();
+    mFinInst.setMatrixAt(i, dummy.matrix);
 
-    root.add(mCore, mFin, mGask);
+    dummy.position.set(sinA * (DIM.CYL_GLASS_RADIUS + 0.01), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_GLASS_RADIUS + 0.01));
+    dummy.updateMatrix();
+    mGaskInst.setMatrixAt(i, dummy.matrix);
+
+    // Outer extruded T-cap nosing lip on each vertical fin
+    dummy.position.set(sinA * (DIM.CYL_RADIUS + 0.175), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_RADIUS + 0.175));
+    dummy.updateMatrix();
+    mNoseInst.setMatrixAt(i, dummy.matrix);
   }
+  mCoreInst.instanceMatrix.needsUpdate = true;
+  mFinInst.instanceMatrix.needsUpdate = true;
+  mGaskInst.instanceMatrix.needsUpdate = true;
+  mNoseInst.instanceMatrix.needsUpdate = true;
+  root.add(mCoreInst, mFinInst, mGaskInst, mNoseInst);
 
+  // Horizontal mid-floor transoms & sloped stainless water-drip sill flashings (水切り, F-21a)
   const transomGeo = new THREE.TorusGeometry(DIM.CYL_RADIUS + 0.02, 0.030, 6, 64);
   transomGeo.rotateX(Math.PI / 2);
+  const dripRingGeo = new THREE.CylinderGeometry(
+    DIM.CYL_RADIUS + 0.04,
+    DIM.CYL_RADIUS + 0.115,
+    0.055,
+    64,
+    1,
+    true
+  );
+  const transomInst = new THREE.InstancedMesh(transomGeo, materials.stainless, 9);
+  const dripInst = new THREE.InstancedMesh(dripRingGeo, materials.stainless, 9);
   for (let f = 0; f < 9; f++) {
     const yMid = DIM.FLOOR_Y[f] + (DIM.FLOOR_Y[f + 1] - DIM.FLOOR_Y[f]) * 0.52;
-    const t = new THREE.Mesh(transomGeo, materials.stainless);
-    t.position.y = yMid;
-    root.add(t);
-  }
+    dummy.position.set(0, yMid, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    transomInst.setMatrixAt(f, dummy.matrix);
 
-  // 1F Curved Entrance Portal & Stainless Door Frames
+    dummy.position.set(0, DIM.FLOOR_Y[f] + DIM.SPANDREL_HEIGHT + 0.015, 0);
+    dummy.updateMatrix();
+    dripInst.setMatrixAt(f, dummy.matrix);
+  }
+  transomInst.instanceMatrix.needsUpdate = true;
+  dripInst.instanceMatrix.needsUpdate = true;
+  root.add(transomInst, dripInst);
+
+  // F-21b: 24-Segment Precast Concrete (PC) Slab Radial Joints (PC24分割スラブ目地)
+  const slabJointLen = (DIM.CYL_INNER_RADIUS - 0.04) - (DIM.CORE_RADIUS + 0.02);
+  const slabJointMid = (DIM.CYL_INNER_RADIUS - 0.04 + DIM.CORE_RADIUS + 0.02) * 0.5;
+  const slabJointGeo = new THREE.BoxGeometry(0.028, 0.014, slabJointLen);
+  const slabJointInst = new THREE.InstancedMesh(slabJointGeo, materials.darkMetal, 9 * DIM.CURTAIN_BAYS);
+  let sjIdx = 0;
+  for (let f = 0; f < 9; f++) {
+    const jy = DIM.FLOOR_Y[f] + DIM.SLAB_THICKNESS + 0.007;
+    for (let i = 0; i < DIM.CURTAIN_BAYS; i++) {
+      const a = (i / DIM.CURTAIN_BAYS) * Math.PI * 2;
+      dummy.position.set(Math.sin(a) * slabJointMid, jy, Math.cos(a) * slabJointMid);
+      dummy.rotation.set(0, a, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      slabJointInst.setMatrixAt(sjIdx++, dummy.matrix);
+    }
+  }
+  slabJointInst.instanceMatrix.needsUpdate = true;
+  root.add(slabJointInst);
+
+  // F-21c: Perimeter Floor HVAC Air-Conditioning Diffuser Grilles (ペリメーター空調吹出口, 1F..9F)
+  const hvacBoxGeo = new THREE.BoxGeometry(1.24, 0.15, 0.22);
+  const hvacSlotGeo = new THREE.BoxGeometry(1.16, 0.022, 0.14);
+  const hvacPlacements = [];
+  const hvacR = DIM.CYL_INNER_RADIUS - 0.18;
+  for (let f = 0; f < 9; f++) {
+    const hy = DIM.FLOOR_Y[f] + DIM.SLAB_THICKNESS + 0.075;
+    for (let i = 0; i < DIM.CURTAIN_BAYS; i++) {
+      // Leave 1F main entrance (bays 23, 0) & sub-entrance (bay 20) unobstructed
+      if (f === 0 && (i === 0 || i === 23 || i === 20)) continue;
+      const a = ((i + 0.5) / DIM.CURTAIN_BAYS) * Math.PI * 2;
+      hvacPlacements.push({ a, hy });
+    }
+  }
+  const hvacBoxInst = new THREE.InstancedMesh(hvacBoxGeo, materials.stainless, hvacPlacements.length);
+  const hvacSlotInst = new THREE.InstancedMesh(hvacSlotGeo, materials.darkMetal, hvacPlacements.length);
+  for (let k = 0; k < hvacPlacements.length; k++) {
+    const { a, hy } = hvacPlacements[k];
+    dummy.position.set(Math.sin(a) * hvacR, hy, Math.cos(a) * hvacR);
+    dummy.rotation.set(0, a, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    hvacBoxInst.setMatrixAt(k, dummy.matrix);
+
+    dummy.position.set(Math.sin(a) * hvacR, hy + 0.076, Math.cos(a) * hvacR);
+    dummy.updateMatrix();
+    hvacSlotInst.setMatrixAt(k, dummy.matrix);
+  }
+  hvacBoxInst.instanceMatrix.needsUpdate = true;
+  hvacSlotInst.instanceMatrix.needsUpdate = true;
+  root.add(hvacBoxInst, hvacSlotInst);
+
+  // F-20: 1F Curved Entrance Portal, Tempered Glass Sliding Doors, Floor Track/Mat,
+  // Glass Vestibule (風除室), Automatic Door Mechanism, & Sub-Entrance (サブ出入口)
+  const doorGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xd4ecee,
+    metalness: 0.08,
+    roughness: 0.06,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const entMatFloorMat = new THREE.MeshStandardMaterial({
+    color: 0x26282b,
+    roughness: 0.92,
+    metalness: 0.05,
+  });
+  const vestibuleGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff7e2,
+    emissive: new THREE.Color(0xffe0a0),
+    emissiveIntensity: 0.95,
+    roughness: 0.28,
+  });
+  const safetyBandMat = new THREE.MeshStandardMaterial({
+    color: 0xeef4f6,
+    roughness: 0.55,
+    metalness: 0.10,
+    transparent: true,
+    opacity: 0.65,
+  });
+
   const entranceGroup = new THREE.Group();
   entranceGroup.position.set(0, 0, DIM.CYL_RADIUS + 0.08);
-  const entHeader = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.55), materials.stainless);
-  entHeader.position.set(0, 2.75, 0.15);
-  const entJambL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.75, 0.35), materials.stainless);
-  entJambL.position.set(-1.55, 1.38, 0.08);
-  const entJambR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.75, 0.35), materials.stainless);
-  entJambR.position.set(1.55, 1.38, 0.08);
+
+  // Automatic door header housing (自動ドア機構) with sensor bar & downlights
+  const entHeader = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.34, 0.62), materials.stainless);
+  entHeader.position.set(0, 2.78, 0.14);
+  const autoSensorBar = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.09, 0.06), materials.darkMetal);
+  autoSensorBar.position.set(0, 2.74, 0.46);
+  const entJambL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.75, 0.38), materials.stainless);
+  entJambL.position.set(-1.59, 1.375, 0.08);
+  const entJambR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.75, 0.38), materials.stainless);
+  entJambR.position.set(1.59, 1.375, 0.08);
+  entranceGroup.add(entHeader, autoSensorBar, entJambL, entJambR);
+
+  // 2 central sliding tempered glass door panels + 2 fixed sidelight panels
+  const doorPanels = [
+    { x: -1.16, w: 0.72, z: 0.06, isSlide: false },
+    { x: -0.40, w: 0.78, z: 0.12, isSlide: true },
+    { x: 0.40, w: 0.78, z: 0.12, isSlide: true },
+    { x: 1.16, w: 0.72, z: 0.06, isSlide: false },
+  ];
+  for (const dp of doorPanels) {
+    const gPane = new THREE.Mesh(new THREE.BoxGeometry(dp.w, 2.38, 0.018), doorGlassMat);
+    gPane.position.set(dp.x, 1.35, dp.z);
+    gPane.renderOrder = 3;
+    const topShoe = new THREE.Mesh(new THREE.BoxGeometry(dp.w + 0.02, 0.08, 0.045), materials.stainless);
+    topShoe.position.set(dp.x, 2.57, dp.z);
+    const botKick = new THREE.Mesh(new THREE.BoxGeometry(dp.w + 0.02, 0.15, 0.045), materials.stainless);
+    botKick.position.set(dp.x, 0.09, dp.z);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(dp.w - 0.04, 0.055, 0.024), safetyBandMat);
+    band.position.set(dp.x, 1.18, dp.z);
+    entranceGroup.add(gPane, topShoe, botKick, band);
+  }
   const doorHandleL = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.85, 8), materials.stainless);
-  doorHandleL.position.set(-0.18, 1.15, 0.12);
+  doorHandleL.position.set(-0.14, 1.18, 0.18);
   const doorHandleR = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.85, 8), materials.stainless);
-  doorHandleR.position.set(0.18, 1.15, 0.12);
-  entranceGroup.add(entHeader, entJambL, entJambR, doorHandleL, doorHandleR);
+  doorHandleR.position.set(0.14, 1.18, 0.18);
+  entranceGroup.add(doorHandleL, doorHandleR);
+
+  // Recessed stainless floor sliding track & ribbed entrance mat (床レール／マット)
+  const floorTrack = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.024, 0.24), materials.stainless);
+  floorTrack.position.set(0, 0.152, 0.10);
+  const entMatFloor = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.022, 1.65), entMatFloorMat);
+  entMatFloor.position.set(0, 0.156, -0.35);
+  entranceGroup.add(floorTrack, entMatFloor);
+
+  // Glass Vestibule (風除室) extending 1.55 m inward with luminous ceiling soffit & inner portal
+  const vestDepth = 1.55;
+  for (const sx of [-1, 1]) {
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.55, vestDepth), doorGlassMat);
+    sideGlass.position.set(sx * 1.54, 1.35, -vestDepth * 0.5);
+    sideGlass.renderOrder = 3;
+    const sideTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, vestDepth), materials.stainless);
+    sideTop.position.set(sx * 1.54, 2.66, -vestDepth * 0.5);
+    const sideBot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, vestDepth), materials.stainless);
+    sideBot.position.set(sx * 1.54, 0.18, -vestDepth * 0.5);
+    entranceGroup.add(sideGlass, sideTop, sideBot);
+  }
+  const vestCeil = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.08, vestDepth), vestibuleGlowMat);
+  vestCeil.position.set(0, 2.68, -vestDepth * 0.5);
+  const innerHeader = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.22, 0.16), materials.stainless);
+  innerHeader.position.set(0, 2.68, -vestDepth);
+  for (const sx of [-1, 1]) {
+    const ij = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.65, 0.14), materials.stainless);
+    ij.position.set(sx * 1.52, 1.35, -vestDepth);
+    const iDoor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 2.38, 0.018), doorGlassMat);
+    iDoor.position.set(sx * 0.92, 1.35, -vestDepth);
+    iDoor.renderOrder = 3;
+    entranceGroup.add(ij, iDoor);
+  }
+  entranceGroup.add(vestCeil, innerHeader);
+
+  // F-22a: Main Entrance Illuminated Fascia Sign ("三愛ドリームセンター / SAN-AI DREAM CENTER")
+  const mainSignTex = createTenantSignTexture({
+    title: '三愛ドリームセンター',
+    subtitle: 'SAN-AI DREAM CENTER',
+    bg: '#fbf5e8',
+    fg: '#1b1714',
+    accent: '#c62828',
+  });
+  const mainSignMat = new THREE.MeshStandardMaterial({
+    map: mainSignTex,
+    emissive: new THREE.Color(0xfff0d4),
+    emissiveMap: mainSignTex,
+    emissiveIntensity: 0.72,
+    roughness: 0.28,
+  });
+  const mainSignBox = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.62, 0.16), materials.stainless);
+  mainSignBox.position.set(0, 3.30, 0.26);
+  const mainSignFace = new THREE.Mesh(new THREE.PlaneGeometry(3.04, 0.54), mainSignMat);
+  mainSignFace.position.set(0, 3.30, 0.345);
+  entranceGroup.add(mainSignBox, mainSignFace);
   root.add(entranceGroup);
+
+  // F-20b: Sub-Entrance Portal on Chuo-dori side (centered cleanly on bay 20, theta = -52.5 deg)
+  const subAng = (-52.5 * Math.PI) / 180;
+  const subEntGroup = new THREE.Group();
+  subEntGroup.position.set(Math.sin(subAng) * (DIM.CYL_RADIUS + 0.06), 0, Math.cos(subAng) * (DIM.CYL_RADIUS + 0.06));
+  subEntGroup.rotation.y = subAng;
+  const subHeader = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.24, 0.38), materials.stainless);
+  subHeader.position.set(0, 2.58, 0.06);
+  for (const sx of [-1, 1]) {
+    const sj = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.58, 0.28), materials.stainless);
+    sj.position.set(sx * 0.84, 1.29, 0.04);
+    const sd = new THREE.Mesh(new THREE.BoxGeometry(0.74, 2.28, 0.018), doorGlassMat);
+    sd.position.set(sx * 0.39, 1.28, 0.06);
+    sd.renderOrder = 3;
+    const sk = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.04), materials.stainless);
+    sk.position.set(sx * 0.39, 0.09, 0.06);
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.65, 8), materials.stainless);
+    sh.position.set(sx * 0.10, 1.12, 0.12);
+    subEntGroup.add(sj, sd, sk, sh);
+  }
+  const subTrack = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.022, 0.22), materials.stainless);
+  subTrack.position.set(0, 0.152, 0.05);
+  const subMat = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.02, 0.82), entMatFloorMat);
+  subMat.position.set(0, 0.154, 0.34);
+  subEntGroup.add(subHeader, subTrack, subMat);
+  root.add(subEntGroup);
+
+  // F-22b: 1F Interior Illuminated Tenant Window Signs ("三愛化粧品 / SHISEIDO • MAX FACTOR")
+  const tenantSignSpecs = [
+    { ang: 0.48, title: '三愛化粧品', subtitle: 'SHISEIDO • MAX FACTOR', accent: '#c62828' },
+    { ang: -0.48, title: '三愛ドリームコーナー', subtitle: 'SAN-AI COSMETICS & GIFT', accent: '#1e4e8c' },
+  ];
+  const tenantSignMats = [];
+  for (const ts of tenantSignSpecs) {
+    const tTex = createTenantSignTexture({
+      title: ts.title,
+      subtitle: ts.subtitle,
+      bg: '#fff9ec',
+      fg: '#1a1816',
+      accent: ts.accent,
+    });
+    const tMat = new THREE.MeshStandardMaterial({
+      map: tTex,
+      emissive: new THREE.Color(0xfff0cc),
+      emissiveMap: tTex,
+      emissiveIntensity: 0.78,
+      roughness: 0.25,
+    });
+    tenantSignMats.push(tMat);
+    const tGroup = new THREE.Group();
+    const tr = DIM.CYL_INNER_RADIUS - 0.32;
+    tGroup.position.set(Math.sin(ts.ang) * tr, 2.86, Math.cos(ts.ang) * tr);
+    tGroup.rotation.y = ts.ang;
+    const tBox = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.48, 0.12), materials.stainless);
+    const tFace = new THREE.Mesh(new THREE.PlaneGeometry(2.06, 0.42), tMat);
+    tFace.position.z = 0.065;
+    // Two slim stainless ceiling hanger rods
+    for (const hx of [-0.82, 0.82]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.92, 6), materials.stainless);
+      rod.position.set(hx, 0.68, 0);
+      tGroup.add(rod);
+    }
+    tGroup.add(tBox, tFace);
+    root.add(tGroup);
+  }
 
   // 4. "4"-Shaped Site Base & 4-Story Folding-Screen Wing Walls ("コイコリン" 壁面・高さ 14.4 m / 4F)
   // Grounded directly in the 60th-anniversary book (7.pdf p.5 & 4.pdf aerial):
@@ -729,6 +993,34 @@ export function buildMainBuilding(materials) {
 
   const rightWing = buildFoldingScreenWing(1);
   const leftWing = buildFoldingScreenWing(-1);
+
+  // F-22c: Architectural Credit Plaque (建築銘板) & Cornerstone Plaque (定礎板) on right wing wall
+  const archPlaqueTex = createCornerstonePlaqueTexture('architectural');
+  const cornerPlaqueTex = createCornerstonePlaqueTexture('cornerstone');
+  const archPlaqueMat = new THREE.MeshStandardMaterial({
+    map: archPlaqueTex,
+    metalness: 0.55,
+    roughness: 0.35,
+  });
+  const cornerPlaqueMat = new THREE.MeshStandardMaterial({
+    map: cornerPlaqueTex,
+    metalness: 0.35,
+    roughness: 0.28,
+  });
+  const plaqueBezelGeo = new THREE.BoxGeometry(0.68, 0.44, 0.04);
+  const plaqueFaceGeo = new THREE.PlaneGeometry(0.64, 0.40);
+
+  const archBezel = new THREE.Mesh(plaqueBezelGeo, materials.koiKorinBronze);
+  archBezel.position.set(0.62, 1.38, 0.13);
+  const archFace = new THREE.Mesh(plaqueFaceGeo, archPlaqueMat);
+  archFace.position.set(0.62, 1.38, 0.155);
+
+  const cornerBezel = new THREE.Mesh(plaqueBezelGeo, materials.koiKorinBronze);
+  cornerBezel.position.set(0.62, 0.72, 0.13);
+  const cornerFace = new THREE.Mesh(plaqueFaceGeo, cornerPlaqueMat);
+  cornerFace.position.set(0.62, 0.72, 0.155);
+
+  rightWing.add(archBezel, archFace, cornerBezel, cornerFace);
   root.add(rightWing, leftWing);
 
   // Ground-level stainless perimeter bollards flanking the front entrance plaza
@@ -1289,6 +1581,11 @@ export function buildMainBuilding(materials) {
     dialLampLensMat.emissiveIntensity = 1.35 * factor;
     ricohDialWashLight.intensity = 14.0 * factor;
     slitGlassMat.emissiveIntensity = 0.22 * factor;
+    vestibuleGlowMat.emissiveIntensity = 0.95 * factor;
+    mainSignMat.emissiveIntensity = 0.72 * factor;
+    for (const tm of tenantSignMats) {
+      tm.emissiveIntensity = 0.78 * factor;
+    }
   }
 
   function updateClock(timeSec) {
