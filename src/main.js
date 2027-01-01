@@ -40,6 +40,7 @@ function init() {
   const elMode = document.getElementById('ctrl-mode');
   const elCam = document.getElementById('ctrl-camera');
   const elRotate = document.getElementById('ctrl-rotate');
+  const elFlags = document.getElementById('ctrl-flags');
   const elAudio = document.getElementById('ctrl-audio');
   const elToggleHud = document.getElementById('btn-toggle-hud');
   const elPanel = document.getElementById('hud-panel');
@@ -70,6 +71,13 @@ function init() {
   elRotate.addEventListener('change', (e) => {
     camCtrl.setAutoRotate(e.target.checked);
   });
+
+  if (elFlags) {
+    building.setFlagsVisible(elFlags.checked);
+    elFlags.addEventListener('change', (e) => {
+      building.setFlagsVisible(e.target.checked);
+    });
+  }
 
   elAudio.addEventListener('click', () => {
     const on = sequencer.toggleAudio();

@@ -99,10 +99,15 @@ export function createMaterials() {
     metalness: 0.28,
   });
 
+  // Masayuki Nagare Norwegian dark granite with chiseled mallet/chisel marks (ノミ跡, F-23)
+  const graniteMaps = createNorwegianGraniteTextures();
   const graniteSculpture = new THREE.MeshStandardMaterial({
-    color: 0x3b3a3d,
-    roughness: 0.58,
-    metalness: 0.14,
+    color: 0x454449,
+    map: graniteMaps.map,
+    bumpMap: graniteMaps.bumpMap,
+    bumpScale: 0.022,
+    roughness: 0.54,
+    metalness: 0.18,
   });
 
   // Masayuki Nagare "Koi-korin" wing wall materials (7.pdf: sculpted bronze irregular frames + black convex mirrors)
@@ -891,6 +896,174 @@ export function createCornerstonePlaqueTexture(kind = 'cornerstone') {
     ctx.fillStyle = '#c9ad74';
     ctx.font = '500 22px "Helvetica Neue", Arial, sans-serif';
     ctx.fillText('COMPLETED JANUARY 13, 1963', c.width / 2, 254);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Norwegian dark granite mineral speckle + Masayuki Nagare chiseled marks (ノミ跡, F-23)
+function createNorwegianGraniteTextures() {
+  const size = 256;
+  const albedoC = document.createElement('canvas');
+  albedoC.width = size;
+  albedoC.height = size;
+  const aCtx = albedoC.getContext('2d');
+
+  const bumpC = document.createElement('canvas');
+  bumpC.width = size;
+  bumpC.height = size;
+  const bCtx = bumpC.getContext('2d');
+
+  aCtx.fillStyle = '#38383d';
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Deterministic crystalline labradorite flecks & chisel grooves
+  let seed = 19630113;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < 4200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 0.8 + rand() * 2.2;
+    const v = rand();
+    if (v > 0.78) {
+      // Blue-silver crystalline feldspar fleck
+      aCtx.fillStyle = 'rgba(138, 146, 162, 0.36)';
+      bCtx.fillStyle = 'rgba(210, 210, 210, 0.28)';
+    } else if (v < 0.30) {
+      aCtx.fillStyle = 'rgba(20, 20, 24, 0.45)';
+      bCtx.fillStyle = 'rgba(55, 55, 55, 0.30)';
+    } else {
+      aCtx.fillStyle = 'rgba(72, 72, 78, 0.30)';
+      bCtx.fillStyle = 'rgba(145, 145, 145, 0.20)';
+    }
+    aCtx.fillRect(x, y, r, r);
+    bCtx.fillRect(x, y, r, r);
+  }
+
+  // Hand-chiseled linear tool strokes (ノミ跡)
+  for (let i = 0; i < 320; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 6 + rand() * 14;
+    const ang = -0.35 + rand() * 0.70;
+    bCtx.strokeStyle = rand() > 0.5 ? 'rgba(230, 230, 230, 0.35)' : 'rgba(35, 35, 35, 0.42)';
+    bCtx.lineWidth = 1.2 + rand() * 1.4;
+    bCtx.beginPath();
+    bCtx.moveTo(x, y);
+    bCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    bCtx.stroke();
+
+    aCtx.strokeStyle = 'rgba(160, 162, 170, 0.14)';
+    aCtx.lineWidth = 1.0;
+    aCtx.beginPath();
+    aCtx.moveTo(x, y);
+    aCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    aCtx.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(albedoC);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 3);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(bumpC);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 3);
+
+  return { map, bumpMap };
+}
+
+// Engraved bronze pedestal plaque texture for Masayuki Nagare's Koi-korin cats (F-23)
+export function createKoiKorinPlaqueTexture(catName, romanized) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 160;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = '#33281d';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = '#c8a66a';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+
+  ctx.fillStyle = '#f0daa6';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 42px "Hiragino Mincho ProN", "Yu Mincho", serif';
+  ctx.fillText(`コイコリン「${catName}」`, c.width / 2, 58);
+
+  ctx.fillStyle = '#d4bc88';
+  ctx.font = '500 22px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+  ctx.fillText(`作・流 政之  /  ${romanized} (1963)`, c.width / 2, 114);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// 1963 Company Flag Texture for 4F Wing-Wall Flagpoles (F-24)
+export function createCompanyFlagTexture(kind = 'sanai') {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 340;
+  const ctx = c.getContext('2d');
+
+  if (kind === 'sanai') {
+    // Crimson-red San-ai corporate flag with white emblem & script
+    ctx.fillStyle = '#b91c22';
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(18, 18, c.width - 36, c.height - 36);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'italic 700 108px Georgia, "Times New Roman", serif';
+    ctx.fillText('San-ai', c.width / 2, 154);
+
+    ctx.font = '700 40px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+    ctx.fillText('三 愛 ド リ ー ム', c.width / 2, 248);
+  } else {
+    // White Mitsubishi Electric flag with crisp crimson Three-Diamond emblem
+    ctx.fillStyle = '#f6f5f0';
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    ctx.strokeStyle = '#c62828';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(14, 14, c.width - 28, c.height - 28);
+
+    ctx.save();
+    ctx.translate(c.width / 2, 158);
+    ctx.fillStyle = '#d32020';
+    for (let k = 0; k < 3; k++) {
+      ctx.save();
+      ctx.rotate((k * 2 * Math.PI) / 3);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-30, -52);
+      ctx.lineTo(0, -104);
+      ctx.lineTo(30, -52);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = '#1b1d22';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 32px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+    ctx.fillText('三 菱 電 機', c.width / 2, 286);
   }
 
   const tex = new THREE.CanvasTexture(c);

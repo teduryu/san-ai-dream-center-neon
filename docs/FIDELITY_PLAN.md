@@ -60,8 +60,8 @@
 | `F-20` | [x] | PR-08 | `[VERIFIED]` | `src/builders/building.js` | 1Fエントランスにガラス扉パネル本体・床レール／マット・風除室・自動ドア機構・サブ出入口を実装 |
 | `F-21` | [x] | PR-08 | `[VERIFIED]` | `src/builders/building.js` | ステンレスサッシの押し出し断面・水切り、PC24分割スラブ目地、ペリメーター空調吹出口を追加 |
 | `F-22` | [x] | PR-08 | `[VERIFIED]` | `src/builders/building.js`, `src/core/materials.js` | 1Fテナントサイン（三愛化粧品等）および建築銘板・定礎板を配置 |
-| `F-23` | [ ] | PR-09 | `[VERIFIED]` | `src/builders/building.js` | コイコリン（「ごろべえ」「のんき」）をノルウェー産御影石の塊感・ノミ跡・顔・尾・首輪ハート模様を持つ高精細メッシュへ刷新＋台座ブロンズ銘板に銘文追加 |
-| `F-24` | [ ] | PR-09 | `[ASSUMED]` | `src/builders/building.js` | 4F翼壁の旗竿に先端フィニアル・ロープ・社旗（切替可能）を追加 |
+| `F-23` | [x] | PR-09 | `[VERIFIED]` | `src/builders/building.js` | コイコリン（「ごろべえ」「のんき」）をノルウェー産御影石の塊感・ノミ跡・顔・尾・首輪ハート模様を持つ高精細メッシュへ刷新＋台座ブロンズ銘板に銘文追加 |
+| `F-24` | [x] | PR-09 | `[ASSUMED]` | `src/builders/building.js` | 4F翼壁の旗竿に先端フィニアル・ロープ・社旗（切替可能）を追加 |
 
 ### Phase 4: 1963年開館当時の内装・光天井の本格再現（PR-10〜PR-11）
 
