@@ -36,9 +36,12 @@ export function createCameraController(camera, domElement) {
   }
 
   function clampSpherical() {
-    // Allow authentic street-level upward views (e.g. ginza4 at phi ~109.6 deg)
-    desiredSpherical.phi = Math.max(0.12, Math.min(Math.PI * 0.65, desiredSpherical.phi));
     desiredSpherical.radius = Math.max(10, Math.min(130, desiredSpherical.radius));
+    // Match floor clamp (camera.y >= 1.5 m) so dragging downward never builds dead-zone lag
+    const cosMaxPhi = Math.max(-1, Math.min(1, (1.5 - desiredTarget.y) / desiredSpherical.radius));
+    const maxPhi = Math.min(Math.PI * 0.65, Math.acos(cosMaxPhi));
+    // Allow authentic street-level upward views (e.g. ginza4 at phi ~109.6 deg)
+    desiredSpherical.phi = Math.max(0.12, Math.min(maxPhi, desiredSpherical.phi));
   }
 
   domElement.addEventListener('pointerdown', (e) => {
@@ -71,6 +74,7 @@ export function createCameraController(camera, domElement) {
       desiredTarget.x = Math.max(-45, Math.min(45, desiredTarget.x));
       desiredTarget.y = Math.max(2, Math.min(50, desiredTarget.y));
       desiredTarget.z = Math.max(-45, Math.min(45, desiredTarget.z));
+      clampSpherical();
     }
   });
 
@@ -150,7 +154,7 @@ export function createCameraController(camera, domElement) {
     if (autoRotate && !isDragging) {
       desiredSpherical.theta += dt * 0.14;
     }
-    const alpha = Math.min(1, dt * 7.5);
+    const alpha = dt >= 1 ? 1 : 1 - Math.exp(-7.5 * Math.max(0, dt));
     target.lerp(desiredTarget, alpha);
     spherical.radius += (desiredSpherical.radius - spherical.radius) * alpha;
     spherical.phi += (desiredSpherical.phi - spherical.phi) * alpha;

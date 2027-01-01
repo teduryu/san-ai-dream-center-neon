@@ -46,7 +46,7 @@ export function createMaterials() {
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  attachCurvedGlassFresnel(glassCurtain, 0.20, 0.52, 0.22);
+  attachCurvedGlassFresnel(glassCurtain, 0.52, 0.22);
 
   // Shinko Glass of Toyama fire-code curved wire-reinforced glass (250 rear panes, F-07)
   const wireTex = createWireGlassTexture();
@@ -65,7 +65,7 @@ export function createMaterials() {
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  attachCurvedGlassFresnel(wireGlassCurtain, 0.30, 0.58, 0.16);
+  attachCurvedGlassFresnel(wireGlassCurtain, 0.58, 0.16);
 
   const concreteFloor = new THREE.MeshStandardMaterial({
     color: 0xc9c3b8,
@@ -315,7 +315,7 @@ function createStoneAshlarTexture() {
 
 // Injects physical Schlick Fresnel opacity & grazing-angle Ginza rim reflection
 // (clamped below HDR bloom threshold so glass never blows out on zoom/angle changes)
-function attachCurvedGlassFresnel(mat, baseOpacity, grazingOpacity, rimStrength) {
+function attachCurvedGlassFresnel(mat, grazingOpacity, rimStrength) {
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
@@ -330,7 +330,7 @@ function attachCurvedGlassFresnel(mat, baseOpacity, grazingOpacity, rimStrength)
       `
     );
   };
-  mat.customProgramCacheKey = () => `curved_glass_fresnel_${baseOpacity}_${grazingOpacity}_${rimStrength}`;
+  mat.customProgramCacheKey = () => `curved_glass_fresnel_${grazingOpacity}_${rimStrength}`;
 }
 
 // 24-bay curved glass panel edge silicone sealant & subtle pane variation map
@@ -510,6 +510,7 @@ export function createAsphaltTextures() {
   roughnessMap.repeat.set(16, 16);
   roughnessMap.anisotropy = 4;
 
+  // Intentional non-commensurate repeat (16x16 roughness vs 22x22 bump) to avoid periodic tiling beats
   const bumpMap = new THREE.CanvasTexture(bmpC);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
@@ -739,37 +740,6 @@ function createBronzeFrameTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 4);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-export function createRicohClockTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, 512, 512);
-
-  const cx = 256;
-  const cy = 256;
-  const r = 192;
-
-  // Direct-mounted dark letters on stone ashlar wall (no circular dial plate, matching Photos 1 & 2)
-  // Exact 12-position layout: 12='•', 1..5='R I C O H', 6='•', 7..11='W A T C H'
-  const letters = ['•', 'R', 'I', 'C', 'O', 'H', '•', 'W', 'A', 'T', 'C', 'H'];
-  ctx.fillStyle = '#151820';
-  ctx.font = '900 50px "Helvetica Neue", Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-    const x = cx + Math.cos(a) * r;
-    const y = cy + Math.sin(a) * r;
-    ctx.fillText(letters[i], x, y);
-  }
-
-  const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
