@@ -47,8 +47,8 @@
 | `F-12` | [x] | PR-05 | `[VERIFIED]` | `src/builders/collar.js`, `src/core/geometry.js` | 外周電照帯文字（`MITSUBISHI ELECTRIC MFG. CO.` 等の4プリセット）を2Dテクスチャから立体チャンネル文字／ネオン管表現へ刷新 |
 | `F-13` | [x] | PR-05 | `[VERIFIED]` | `src/builders/neonTower.js`, `src/controls/sequencer.js` | 屋上ダビットから吊り下げる窓拭き用ゴンドラ本体＋吊りワイヤーを実装（`opening1963` モードでは1F→RF昇降を連動） |
 | `F-14` | [x] | PR-05 | `[VERIFIED]` | `src/core/geometry.js`, `src/builders/neonTower.js` | 三菱スリーダイヤのマテリアルを3面独立化し、管端支持具と背面フレームへの取付ブラケットを追加 |
-| `F-15` | [ ] | PR-06 | `[VERIFIED]` | `src/controls/sequencer.js` | リレー式フラッシャー特有の瞬時スナップ点灯と蛍光体の微細残光カーブを導入 |
-| `F-16` | [ ] | PR-06 | `[VERIFIED]` | `src/controls/sequencer.js` | `musicSync` をサイン波疑似アニメから Web Audio API `AnalyserNode` の実FFT帯域連動へ刷新 |
+| `F-15` | [x] | PR-06 | `[VERIFIED]` | `src/controls/sequencer.js` | リレー式フラッシャー特有の瞬時スナップ点灯と蛍光体の微細残光カーブを導入 |
+| `F-16` | [x] | PR-06 | `[VERIFIED]` | `src/controls/sequencer.js` | `musicSync` をサイン波疑似アニメから Web Audio API `AnalyserNode` の実FFT帯域連動へ刷新 |
 
 ### Phase 3: 建築本体・裏手サービス棟・低層部アートの精密化（PR-07〜PR-09）
 
