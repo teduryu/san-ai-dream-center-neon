@@ -4,7 +4,6 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { TIME_PRESETS } from '../constants.js';
-import { createAsphaltTextures } from './materials.js';
 
 // High-resolution 1024x512 Ginza 4-chome procedural IBL pre-filtered via PMREMGenerator (F-06)
 function createGinzaPMREMEnvMap(pmrem, presetId) {
@@ -203,25 +202,18 @@ export function createRendererBundle(canvas) {
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   scene.add(skyMesh);
 
-  // Ginza 4-chome asphalt base plane with micro-roughness & damp night reflections (F-08)
-  const asphaltTex = createAsphaltTextures();
+  // Clean neutral architectural ground plane (receives building shadows without surrounding streetscape)
   const groundMat = new THREE.MeshStandardMaterial({
-    color: 0x3a404c,
-    map: asphaltTex.map,
-    roughnessMap: asphaltTex.roughnessMap,
-    bumpMap: asphaltTex.bumpMap,
-    bumpScale: 0.035,
-    roughness: 0.72,
-    metalness: 0.12,
-    envMapIntensity: 1.35,
+    color: 0x161a24,
+    roughness: 0.86,
+    metalness: 0.06,
+    envMapIntensity: 0.65,
   });
   const ground = new THREE.Mesh(new THREE.CircleGeometry(140, 64), groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.02;
+  ground.position.y = -0.01;
   ground.receiveShadow = true;
   scene.add(ground);
-
-  // Roadway asphalt base feeds directly into the 1963 Ginza 4-chome streetscape (F-29)
 
   // Lights
   const ambientLight = new THREE.HemisphereLight(0x26324d, 0x10131a, 0.6);
@@ -295,17 +287,17 @@ export function createRendererBundle(canvas) {
     bloomPass.threshold = p.bloomThreshold;
 
     if (presetId === 'day') {
-      groundMat.color.setHex(0xb4bac4);
-      groundMat.roughness = 0.88;
-      groundMat.envMapIntensity = 0.55;
+      groundMat.color.setHex(0xbcc2cc);
+      groundMat.roughness = 0.92;
+      groundMat.envMapIntensity = 0.35;
     } else if (presetId === 'dusk') {
-      groundMat.color.setHex(0x564c5e);
-      groundMat.roughness = 0.68;
-      groundMat.envMapIntensity = 1.15;
+      groundMat.color.setHex(0x3a3242);
+      groundMat.roughness = 0.84;
+      groundMat.envMapIntensity = 0.55;
     } else {
-      groundMat.color.setHex(0x3a404c);
-      groundMat.roughness = 0.62;
-      groundMat.envMapIntensity = 1.40;
+      groundMat.color.setHex(0x161a24);
+      groundMat.roughness = 0.82;
+      groundMat.envMapIntensity = 0.65;
     }
     return p;
   }
