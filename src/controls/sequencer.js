@@ -34,9 +34,25 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
   const CHIME_NOTES = [523.25, 659.25, 783.99, 880.0, 1046.5, 783.99, 659.25, 587.33];
   const BASS_NOTES = [130.81, 146.83, 164.81, 174.61, 196.0, 174.61, 164.81, 146.83];
 
+  function disableAudio() {
+    if (!audioEnabled) return;
+    audioEnabled = false;
+    if (audioCtx && audioCtx.state === 'running') {
+      if (masterGain) {
+        masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+        masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.02);
+      }
+      audioCtx.suspend().catch(() => {});
+    }
+    if (onAudioStateChange) onAudioStateChange(false);
+  }
+
   function setMode(newMode, nowSec) {
     mode = newMode;
     modeStartTime = nowSec;
+    if (newMode !== 'musicSync' && audioEnabled) {
+      disableAudio();
+    }
   }
 
   function setTimePreset(presetObj) {
@@ -52,7 +68,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       masterGain.gain.value = 0.85;
 
       analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
+      analyser.fftSize = 1024;
       analyser.smoothingTimeConstant = 0.68;
       analyser.minDecibels = -85;
       analyser.maxDecibels = -18;
@@ -97,14 +113,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
         nextBeatTime = audioCtx.currentTime + 0.05;
       }
     } else {
-      audioEnabled = false;
-      if (audioCtx && audioCtx.state === 'running') {
-        if (masterGain) {
-          masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
-          masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.02);
-        }
-        audioCtx.suspend().catch(() => {});
-      }
+      disableAudio();
     }
     return audioEnabled;
   }
@@ -384,6 +393,9 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
   function renderMusicSync(t, dt) {
     const useLiveFFT = Boolean(audioEnabled && audioCtx && analyser && fftBins && audioCtx.state === 'running');
     if (useLiveFFT) {
+      if (nextBeatTime < audioCtx.currentTime - 0.1) {
+        nextBeatTime = audioCtx.currentTime + 0.05;
+      }
       while (nextBeatTime < audioCtx.currentTime + 0.12) {
         triggerSynthBeat(audioCtx, nextBeatTime, beatIndex);
         beatIndex++;
@@ -396,8 +408,8 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     const bandEnergy = new Float32Array(12);
     let lowBandSum = 0;
     if (useLiveFFT) {
-      // Logarithmic bin ranges spanning 0..63 of 128 FFT bins
-      const binEdges = [1, 2, 3, 5, 7, 10, 14, 19, 25, 33, 44, 58, 76];
+      // Logarithmic bin ranges spanning bins 2..219 of 512 FFT bins (~94 Hz..10.3 kHz at 48 kHz)
+      const binEdges = [2, 4, 6, 9, 13, 19, 27, 38, 54, 76, 108, 152, 220];
       for (let b = 0; b < 12; b++) {
         let sum = 0;
         const b0 = binEdges[b];
