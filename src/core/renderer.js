@@ -7,7 +7,7 @@ import { TIME_PRESETS } from '../constants.js';
 import { createAsphaltTextures } from './materials.js';
 
 // High-resolution 1024x512 Ginza 4-chome procedural IBL pre-filtered via PMREMGenerator (F-06)
-function createGinzaPMREMEnvMap(renderer, presetId) {
+function createGinzaPMREMEnvMap(pmrem, presetId) {
   const W = 1024;
   const H = 512;
   const c = document.createElement('canvas');
@@ -121,12 +121,9 @@ function createGinzaPMREMEnvMap(renderer, presetId) {
   rawTex.mapping = THREE.EquirectangularReflectionMapping;
   rawTex.colorSpace = THREE.SRGBColorSpace;
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
   const envRT = pmrem.fromEquirectangular(rawTex);
   rawTex.dispose();
-  pmrem.dispose();
-  return envRT.texture;
+  return envRT;
 }
 
 export function createRendererBundle(canvas) {
@@ -155,10 +152,18 @@ export function createRendererBundle(canvas) {
   );
 
   // Prebuild PMREM-filtered Ginza 4-chome environment maps for glass/stainless/mirror IBL (F-06)
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envRTs = {
+    night: createGinzaPMREMEnvMap(pmrem, 'night'),
+    dusk: createGinzaPMREMEnvMap(pmrem, 'dusk'),
+    day: createGinzaPMREMEnvMap(pmrem, 'day'),
+  };
+  pmrem.dispose();
   const envMaps = {
-    night: createGinzaPMREMEnvMap(renderer, 'night'),
-    dusk: createGinzaPMREMEnvMap(renderer, 'dusk'),
-    day: createGinzaPMREMEnvMap(renderer, 'day'),
+    night: envRTs.night.texture,
+    dusk: envRTs.dusk.texture,
+    day: envRTs.day.texture,
   };
   scene.environment = envMaps.night;
 
@@ -233,6 +238,7 @@ export function createRendererBundle(canvas) {
   sunLight.shadow.camera.top = 56;
   sunLight.shadow.camera.bottom = -10;
   sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.02;
   scene.add(sunLight);
 
   const fillLight = new THREE.DirectionalLight(0xff9966, 0.2);
@@ -247,7 +253,7 @@ export function createRendererBundle(canvas) {
   const initDpr = Math.min(window.devicePixelRatio || 1, 2);
   const hdrTarget = new THREE.WebGLRenderTarget(initW, initH, {
     type: THREE.HalfFloatType,
-    samples: 4,
+    samples: initDpr >= 2 ? 2 : 4,
   });
   const composer = new EffectComposer(renderer, hdrTarget);
   composer.setPixelRatio(initDpr);
@@ -281,6 +287,7 @@ export function createRendererBundle(canvas) {
     sunLight.position.set(...p.sunPos);
     fillLight.color.setHex(p.fillColor);
     fillLight.intensity = p.fillIntensity;
+    if (p.fillPos) fillLight.position.set(...p.fillPos);
 
     renderer.toneMappingExposure = p.exposure;
     bloomPass.strength = p.bloomStrength;
@@ -313,11 +320,17 @@ export function createRendererBundle(canvas) {
     renderer.setSize(w, h);
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
-    bloomPass.resolution.set(Math.floor(w * dpr), Math.floor(h * dpr));
   }
 
   function render() {
     composer.render();
+  }
+
+  function dispose() {
+    Object.values(envRTs).forEach((rt) => rt.dispose());
+    composer.dispose();
+    hdrTarget.dispose();
+    renderer.dispose();
   }
 
   return {
@@ -327,5 +340,6 @@ export function createRendererBundle(canvas) {
     applyTimePreset,
     resize,
     render,
+    dispose,
   };
 }

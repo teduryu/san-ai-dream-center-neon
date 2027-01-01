@@ -465,9 +465,13 @@ function buildSansGlyphShape(ch, s) {
     shape.lineTo(-0.04 * s, -0.08 * s);
     shape.lineTo(0.18 * s, -0.50 * s);
     shape.lineTo(0.43 * s, -0.50 * s);
-    shape.lineTo(0.18 * s, -0.04 * s);
-    // Outer semicircular bowl (clockwise from bottom to top)
-    shape.absarc(0.08 * s, 0.21 * s, 0.29 * s, -Math.PI * 0.42, Math.PI * 0.5, false);
+    const bowlStartAng = -Math.PI * 0.42;
+    shape.lineTo(
+      (0.08 + Math.cos(bowlStartAng) * 0.29) * s,
+      (0.21 + Math.sin(bowlStartAng) * 0.29) * s
+    );
+    // Outer semicircular bowl (CCW from bottom to top, exact junction with leg)
+    shape.absarc(0.08 * s, 0.21 * s, 0.29 * s, bowlStartAng, Math.PI * 0.5, false);
     shape.lineTo(-0.38 * s, 0.50 * s);
     shape.closePath();
 

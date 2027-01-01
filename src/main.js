@@ -95,6 +95,7 @@ function init() {
   function syncAudioButton(on) {
     elAudio.textContent = on ? '🔊 音楽連動サウンド ON' : '🔇 音楽連動サウンド OFF';
     elAudio.classList.toggle('active', on);
+    elAudio.setAttribute('aria-pressed', String(on));
   }
   sequencer.setAudioStateListener(syncAudioButton);
 
@@ -126,7 +127,7 @@ function init() {
   let prevMs = performance.now();
   function animate(nowMs) {
     requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (nowMs - prevMs) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (nowMs - prevMs) / 1000));
     prevMs = nowMs;
     clockTime += dt;
 
