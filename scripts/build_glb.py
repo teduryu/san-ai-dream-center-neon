@@ -6,7 +6,7 @@ Self-contained binary glTF 2.0 (.glb) generator for the 1963 San-ai Dream Center
 Supports UV output, embedded procedural PNG textures (F-32), full geometry sync
 with the Web Three.js viewer (PR #6–Phase 4), and --lod standard|high (F-33).
 
-Real-world scale: 1 unit = 1.0 meter (Y-up, ground y = 0, total height 48.0 m).
+Real-world scale: 1 unit = 1.0 meter (Y-up, ground y = 0, neon tower crown 48.0 m, lightning mast 50.6 m).
 Usage:
     python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963.glb --lod standard
     python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963_high.glb --lod high
@@ -18,6 +18,7 @@ import json
 import math
 import os
 import struct
+import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -42,7 +43,10 @@ def _load_font(size: int):
                 return ImageFont.truetype(path, size)
             except OSError:
                 pass
-    return ImageFont.load_default()
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def _img_to_png_bytes(img: Image.Image) -> bytes:
@@ -163,7 +167,7 @@ def make_ricoh_clock_png() -> bytes:
         py = cy + math.sin(a) * rad
         bbox = draw.textbbox((0, 0), ch, font=font)
         tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        draw.text((px - tw / 2, py - th / 2 - 2), ch, fill=(24, 28, 36, 255), font=font)
+        draw.text((px - tw / 2 - bbox[0], py - th / 2 - bbox[1]), ch, fill=(24, 28, 36, 255), font=font)
     return _img_to_png_bytes(img)
 
 
@@ -377,7 +381,34 @@ class GlbBuilder:
         self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_tube_polyline(self, mat_idx, points_3d, radius=0.044, radial_segs=6):
-        pts = [np.asarray(p, dtype=np.float32) for p in points_3d]
+        raw_pts = [np.asarray(p, dtype=np.float32) for p in points_3d]
+        # Deduplicate consecutive coincident points
+        dedup = []
+        for pt in raw_pts:
+            if not dedup or float(np.linalg.norm(pt - dedup[-1])) > 1e-6:
+                dedup.append(pt)
+        if len(dedup) < 2:
+            return
+        # Split polyline at sharp bends (> 100 deg) so Bishop-frame tubes never self-invert
+        cos_thresh = math.cos(math.radians(100.0))
+        chunks = []
+        cur = [dedup[0]]
+        for k in range(1, len(dedup) - 1):
+            v_prev = dedup[k] - dedup[k - 1]
+            v_next = dedup[k + 1] - dedup[k]
+            n_prev = float(np.linalg.norm(v_prev))
+            n_next = float(np.linalg.norm(v_next))
+            cur.append(dedup[k])
+            if n_prev > 1e-6 and n_next > 1e-6:
+                if float(np.dot(v_prev / n_prev, v_next / n_next)) < cos_thresh:
+                    chunks.append(cur)
+                    cur = [dedup[k]]
+        cur.append(dedup[-1])
+        chunks.append(cur)
+        for chunk in chunks:
+            self._add_tube_polyline_chunk(mat_idx, chunk, radius=radius, radial_segs=radial_segs)
+
+    def _add_tube_polyline_chunk(self, mat_idx, pts, radius=0.044, radial_segs=6):
         if len(pts) < 2:
             return
         pos, nrm, uvs, idx = [], [], [], []
@@ -859,9 +890,15 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
         a = (i / 24.0) * math.pi * 2.0
         b.add_box(m_stainless, (math.sin(a) * 7.08, 15.5, math.cos(a) * 7.08), (0.11, 31.0, 0.16), rot_y=a)
         b.add_box(m_stainless, (math.sin(a) * 7.16, 15.5, math.cos(a) * 7.16), (0.042, 31.0, 0.24), rot_y=a)
-    # Full front+rear glass cylinder (exact check_sync pattern on m_glass + rear Shinko wired glass overlay)
-    b.add_cylinder(m_glass, (0.0, 15.5, 0.0), 7.04, 30.6, segs=48, open_ended=True,
+    # Upper front glass (2F–9F, y = 4.2..30.8 m) + 1F split arcs skipping main entrance ±15 deg
+    b.add_cylinder(m_glass, (0.0, 17.5, 0.0), 7.04, 26.6, segs=48, open_ended=True,
                    theta_start=-math.pi * 0.75, theta_length=math.pi * 1.5)
+    b.add_cylinder(m_glass, (0.0, 2.2, 0.0), 7.04, 4.0, segs=22, open_ended=True,
+                   theta_start=-math.pi * 0.75, theta_length=math.pi * (2.0 / 3.0))
+    b.add_cylinder(m_glass, (0.0, 2.2, 0.0), 7.04, 4.0, segs=22, open_ended=True,
+                   theta_start=math.pi / 12.0, theta_length=math.pi * (2.0 / 3.0))
+    b.add_cylinder(m_glass, (0.0, 3.575, 0.0), 7.04, 1.25, segs=6, open_ended=True,
+                   theta_start=-math.pi / 12.0, theta_length=math.pi / 6.0)
     b.add_cylinder(m_wire_glass, (0.0, 15.5, 0.0), 7.04, 30.6, segs=18, open_ended=True,
                    theta_start=math.pi * 0.75, theta_length=math.pi * 0.5, uv_repeat=(4.0, 9.0))
 
@@ -933,10 +970,15 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
     cw_c, sw_c = math.cos(wing_ang), math.sin(wing_ang)
     cx_sc = ax0 + clx * cw_c + clz * sw_c
     cz_sc = az0 - clx * sw_c + clz * cw_c
-    # Pedestal seated on right triangular canopy top (y = 11.30 m)
-    b.add_box(m_stainless, (cx_sc, 11.36, cz_sc), (0.48, 0.12, 0.28), rot_y=wing_ang)
-    # Upright stainless bezel torus (r = 0.96 m, tube = 0.072 m) facing wing_ang
-    b.add_vertical_torus(m_stainless, (cx_sc, 12.18, cz_sc), 0.96, 0.072, rot_y=wing_ang, major_segs=36, tube_segs=8)
+    sc_y = 12.50
+    def sc_pt(lx, ly, lz):
+        return (cx_sc + lx * cw_c + lz * sw_c, sc_y + ly, cz_sc - lx * sw_c + lz * cw_c)
+
+    # Pedestal seated flush on right triangular canopy top (y = 11.30..11.52 m)
+    b.add_cylinder(m_stainless, (cx_sc, 11.41, cz_sc), 0.065, 0.22, segs=10)
+    # Upright stainless bezel torus (r = 0.96 m, tube = 0.072 m) & luminous inner rim facing wing_ang
+    b.add_vertical_torus(m_stainless, (cx_sc, sc_y, cz_sc), 0.96, 0.072, rot_y=wing_ang, major_segs=36, tube_segs=8)
+    b.add_vertical_torus(m_luminous, (cx_sc, sc_y, cz_sc), 0.88, 0.026, rot_y=wing_ang, major_segs=36, tube_segs=6)
     # 12 radial hour tick marks around inner perimeter
     for h_idx in range(12):
         ha = (h_idx / 12.0) * math.pi * 2.0
@@ -944,15 +986,15 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
         ty_l = math.cos(ha) * 0.84
         b.add_box(
             m_stainless,
-            (cx_sc + tx_l * cw_c, 12.18 + ty_l, cz_sc - tx_l * sw_c),
+            sc_pt(tx_l, ty_l, 0.0),
             (0.036, 0.11, 0.045),
             rot_y=wing_ang,
             rot_z=-ha,
         )
-    # Center hub & hour/minute hands
-    b.add_box(m_stainless, (cx_sc, 12.18, cz_sc), (0.14, 0.14, 0.14), rot_y=wing_ang)
-    b.add_box(m_dark, (cx_sc, 12.40, cz_sc + 0.05), (0.085, 0.56, 0.045), rot_y=wing_ang)
-    b.add_box(m_dark, (cx_sc + 0.12, 12.50, cz_sc + 0.07), (0.044, 0.80, 0.045), rot_y=wing_ang, rot_z=-0.52)
+    # Center hub & properly rotated hour/minute hands
+    b.add_box(m_stainless, sc_pt(0.0, 0.0, 0.0), (0.14, 0.14, 0.14), rot_y=wing_ang)
+    b.add_box(m_dark, sc_pt(0.0, 0.22, 0.05), (0.085, 0.56, 0.045), rot_y=wing_ang)
+    b.add_box(m_dark, sc_pt(0.12, 0.32, 0.07), (0.044, 0.80, 0.045), rot_y=wing_ang, rot_z=-0.52)
 
     # 3. Rear-Right Service / Staircase Tower (+X / -Z, +16 deg) + Penthouse + Cooling Tower + RICOH Dial (F-17..F-19)
     r_ry = 0.28
@@ -1075,14 +1117,14 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
         b.add_box(m_spandrel, (math.sin(a) * 6.81, 48.52, math.cos(a) * 6.81), (0.24, 1.05, 0.24), rot_y=a)
     b.add_cylinder(m_stainless, (0.0, 49.3, 0.0), 0.07, 2.6, segs=12)
 
-    # Suspended Window-Cleaning Gondola & Hoist Cables (F-13) parked at upper curtain wall (y = 28.8 m)
-    g_ang = -0.35
+    # Suspended Window-Cleaning Gondola & Hoist Cables (F-13) parked at +30 deg, y = 30.8 m (matching Web viewer)
+    g_ang = math.pi / 6.0
     gx, gz = math.sin(g_ang) * 7.82, math.cos(g_ang) * 7.82
-    b.add_box(m_spandrel, (gx, 28.8, gz), (2.20, 1.02, 0.72), rot_y=g_ang)
+    b.add_box(m_spandrel, (gx, 30.8, gz), (2.20, 1.02, 0.72), rot_y=g_ang)
     for off in (-0.95, 0.95):
         cx = gx + math.cos(g_ang) * off
         cz = gz - math.sin(g_ang) * off
-        b.add_cylinder(m_stainless, (cx, 38.6, cz), 0.015, 19.6, segs=5)
+        b.add_cylinder(m_stainless, (cx, 39.855, cz), 0.015, 17.09, segs=5)
 
     size_bytes, vert_count, tex_count = b.write_glb(out_path)
     print(
@@ -1097,7 +1139,11 @@ def main():
     parser.add_argument("--lod", choices=["standard", "high"], default="standard",
                         help="Geometry detail level (standard or high)")
     args = parser.parse_args()
-    build_san_ai_glb(args.out, lod=args.lod)
+    try:
+        build_san_ai_glb(args.out, lod=args.lod)
+    except OSError as exc:
+        print(f"Error: cannot write GLB to {args.out}: {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
