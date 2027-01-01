@@ -104,13 +104,13 @@
 
 - **全34項目完了率**: **34 / 34（100%）**（`[VERIFIED]` 28項目 / `[ASSUMED]` 6項目）
 - **自動整合・構文検証**:
-  - `python3 scripts/check_sync.py`: PASS（`src/constants.js` 41定数 ↔ `scripts/build_glb.py` 一致、HTMLプリセット整合、ESM衛生チェック OK、34/34完了）
-  - 全 12 本の ES Module（`src/**/*.js`, 計 6,790 行）: `node --check --input-type=module` PASS、`console.log` 残存 0 件、DOM ID 参照欠損 0 件
+  - `python3 scripts/check_sync.py`: PASS（`src/constants.js` 41定数中 22 項目 ↔ `scripts/build_glb.py` 一致、HTMLプリセット整合、ESM衛生チェック OK、34/34完了）
+  - 全 12 本の ES Module（`src/**/*.js`, 計 7,088 行）: `node --check --input-type=module` PASS、`console.log` 残存 0 件、DOM ID 参照欠損 0 件
 - **描画負荷・透過順監査**:
-  - 反復パーツ（ネオン管支持金物 7,776 個、天井ルーバー、すだれカーテン 576 枚、マリオン・水切り・PC目地・空調吹出口、都電・街路灯等）を計 **63 個の `InstancedMesh`** に統合
-  - 透過描画順: 円筒曲面ガラス・背面網入りガラス `renderOrder = 2`、1F エントランス／風除室ガラス扉 `renderOrder = 3` で一貫統一
+  - 反復パーツ（ネオン管支持金物 7,776 個、天井ルーバー、すだれカーテン 576 枚、マリオン・水切り・PC目地・空調吹出口、都電・街路灯等）を計 **63 箇所の生成呼び出し（実行時 74 個の `InstancedMesh`）** に統合
+  - 透過描画順: 円筒曲面ガラス・背面網入りガラス `renderOrder = 2`、1F エントランス／風除室ガラス扉 `renderOrder = 3`、1F 衝突防止帯 `renderOrder = 4` で一貫統一
 - **GLB 書き出し検証（`scripts/build_glb.py`）**:
-  - `--lod standard`: 3.68 MB / 90,067 頂点 / 76,548 三角形 / 埋め込み PNG 5 枚（glTF 2.0 バイナリ検証 OK）
-  - `--lod high`: 4.37 MB / 106,775 頂点 / 92,364 三角形 / 埋め込み PNG 5 枚（glTF 2.0 バイナリ検証 OK）
+  - `--lod standard`: 3.78 MiB / 92,540 頂点 / 77,892 三角形 / 埋め込み PNG 5 枚（glTF 2.0 バイナリ検証 OK）
+  - `--lod high`: 4.51 MiB / 110,544 頂点 / 94,356 三角形 / 埋め込み PNG 5 枚（glTF 2.0 バイナリ検証 OK）
 - **`[ASSUMED]` 棚卸し（一次紙資料照合待ちの6項目）**:
   - `F-06`（銀座PMREM環境マップ光源分布）、`F-08`（アスファルト路面反射）、`F-10`（背面高圧トランス・コンジット）、`F-11`（籠付きタラップ・避雷針導線）、`F-17`（裏手サービス棟4面設備）、`F-24`（4F社旗細部）

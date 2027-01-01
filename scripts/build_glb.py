@@ -540,20 +540,46 @@ class GlbBuilder:
                 + [(0.0, j / subs) for j in range(subs, 0, -1)]
                 + [(0.0, 0.0)]
             )
-            wb = len(pos)
-            for u, v in perim:
-                lx, ly = rhombus_xy(u, v)
-                theta = angle_y + lx / radius
-                pos.append(project_to_cylinder(lx, ly, 0.0, angle_y, radius, center_y))
-                nrm.append((math.sin(theta), 0.0, math.cos(theta)))
-                uvs.append((u, 0.0))
-                pos.append(project_to_cylinder(lx, ly, depth, angle_y, radius, center_y))
-                nrm.append((math.sin(theta), 0.0, math.cos(theta)))
-                uvs.append((u, 1.0))
+            # Rhombus arm center on cylinder for outward normal orientation check
+            c_lx, c_ly = rhombus_xy(0.5, 0.5)
+            p_arm_ctr = project_to_cylinder(c_lx, c_ly, depth * 0.5, angle_y, radius, center_y)
             for m in range(len(perim) - 1):
-                b0 = wb + m * 2
-                b1 = wb + (m + 1) * 2
-                idx.extend([b0, b1, b1 + 1, b0, b1 + 1, b0 + 1])
+                u0, v0 = perim[m]
+                u1, v1 = perim[m + 1]
+                lx0, ly0 = rhombus_xy(u0, v0)
+                lx1, ly1 = rhombus_xy(u1, v1)
+                p_b0 = project_to_cylinder(lx0, ly0, 0.0, angle_y, radius, center_y)
+                p_b1 = project_to_cylinder(lx1, ly1, 0.0, angle_y, radius, center_y)
+                p_f1 = project_to_cylinder(lx1, ly1, depth, angle_y, radius, center_y)
+                p_f0 = project_to_cylinder(lx0, ly0, depth, angle_y, radius, center_y)
+
+                # Geometric normal for quad (p_b0, p_b1, p_f1, p_f0)
+                e1 = (p_b1[0] - p_b0[0], p_b1[1] - p_b0[1], p_b1[2] - p_b0[2])
+                e2 = (p_f0[0] - p_b0[0], p_f0[1] - p_b0[1], p_f0[2] - p_b0[2])
+                nx = e1[1] * e2[2] - e1[2] * e2[1]
+                ny = e1[2] * e2[0] - e1[0] * e2[2]
+                nz = e1[0] * e2[1] - e1[1] * e2[0]
+                nl = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+                nx, ny, nz = nx / nl, ny / nl, nz / nl
+
+                # Ensure outward orientation away from rhombus arm center
+                mid = (
+                    (p_b0[0] + p_b1[0] + p_f1[0] + p_f0[0]) * 0.25 - p_arm_ctr[0],
+                    (p_b0[1] + p_b1[1] + p_f1[1] + p_f0[1]) * 0.25 - p_arm_ctr[1],
+                    (p_b0[2] + p_b1[2] + p_f1[2] + p_f0[2]) * 0.25 - p_arm_ctr[2],
+                )
+                wb = len(pos)
+                if nx * mid[0] + ny * mid[1] + nz * mid[2] >= 0.0:
+                    wn = (nx, ny, nz)
+                    verts = [(p_b0, (u0, 0.0)), (p_b1, (u1, 0.0)), (p_f1, (u1, 1.0)), (p_f0, (u0, 1.0))]
+                else:
+                    wn = (-nx, -ny, -nz)
+                    verts = [(p_b0, (u0, 0.0)), (p_f0, (u0, 1.0)), (p_f1, (u1, 1.0)), (p_b1, (u1, 0.0))]
+                for vp, vuv in verts:
+                    pos.append(vp)
+                    nrm.append(wn)
+                    uvs.append(vuv)
+                idx.extend([wb, wb + 1, wb + 2, wb, wb + 2, wb + 3])
 
             self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
@@ -952,11 +978,19 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
 
     # 4. Recessed Fluted San-ai Dark Collar + 3D Cursive Neon Logo + Textured Illuminated Belt
     b.add_cylinder(m_dark, (0.0, 32.1, 0.0), 6.85, 2.2, segs=64)
+    flute_count = 72 if is_high else 36
+    for i in range(flute_count):
+        fa = (i / float(flute_count)) * math.pi * 2.0
+        b.add_box(m_dark, (math.sin(fa) * 6.875, 32.1, math.cos(fa) * 6.875), (0.055, 2.08, 0.08), rot_y=fa)
     for k in range(3):
         a = k * (2.0 * math.pi / 3.0)
         b.add_san_ai_neon_3d(m_sanai_neon, a, 6.85, 32.06)
 
     b.add_cylinder(m_belt, (0.0, 34.15, 0.0), 7.36, 1.9, segs=64)
+    joint_count = 36 if is_high else 18
+    for i in range(joint_count):
+        ja = (i / float(joint_count)) * math.pi * 2.0
+        b.add_box(m_stainless, (math.sin(ja) * 7.372, 34.15, math.cos(ja) * 7.372), (0.028, 1.76, 0.026), rot_y=ja)
     b.add_torus(m_stainless, 33.25, 7.405, 0.065, major_segs=64, tube_segs=6)
     b.add_torus(m_stainless, 35.05, 7.405, 0.065, major_segs=64, tube_segs=6)
 
