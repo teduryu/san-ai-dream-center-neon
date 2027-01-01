@@ -57,31 +57,84 @@ function createVintageCarSilhouette(bodyColorHex, materials) {
   return car;
 }
 
-function createCurvedInnerStair(floorHeight, startAngle, materials) {
+function createCurvedInnerStair(floorHeight, startAngle, materials, stairGlowMat) {
   const stair = new THREE.Group();
-  const steps = 14;
+  const steps = 16;
   const rMid = 3.25;
-  const sweep = 0.72;
+  const halfSpan = 0.48;
+  const sweep = 0.74;
+  const stDummy = new THREE.Object3D();
 
-  const treadGeo = new THREE.BoxGeometry(0.95, 0.08, 0.32);
+  // Instanced treads + dark non-slip nosing strips + vertical stainless balusters (F-27)
+  const treadGeo = new THREE.BoxGeometry(0.98, 0.075, 0.32);
+  const nosingGeo = new THREE.BoxGeometry(0.98, 0.020, 0.05);
+  const balGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.94, 5);
+  const treadInst = new THREE.InstancedMesh(treadGeo, materials.concreteFloor, steps);
+  const nosingInst = new THREE.InstancedMesh(nosingGeo, materials.darkMetal, steps);
+  const balInst = new THREE.InstancedMesh(balGeo, materials.stainless, steps * 2);
+
   for (let i = 0; i < steps; i++) {
     const frac = (i + 0.5) / steps;
     const a = startAngle + frac * sweep;
-    const tread = new THREE.Mesh(treadGeo, materials.concreteFloor);
-    tread.position.set(Math.sin(a) * rMid, frac * floorHeight, Math.cos(a) * rMid);
-    tread.rotation.y = a + Math.PI / 2;
-    stair.add(tread);
-  }
+    const ty = frac * floorHeight;
 
-  const railPts = [];
-  for (let i = 0; i <= 10; i++) {
-    const frac = i / 10;
-    const a = startAngle + frac * sweep;
-    railPts.push(new THREE.Vector3(Math.sin(a) * (rMid + 0.48), frac * floorHeight + 0.92, Math.cos(a) * (rMid + 0.48)));
+    stDummy.position.set(Math.sin(a) * rMid, ty, Math.cos(a) * rMid);
+    stDummy.rotation.set(0, a + Math.PI / 2, 0);
+    stDummy.scale.set(1, 1, 1);
+    stDummy.updateMatrix();
+    treadInst.setMatrixAt(i, stDummy.matrix);
+
+    // Front non-slip tread nosing
+    const na = a - 0.018;
+    stDummy.position.set(Math.sin(na) * rMid, ty + 0.04, Math.cos(na) * rMid);
+    stDummy.rotation.set(0, na + Math.PI / 2, 0);
+    stDummy.updateMatrix();
+    nosingInst.setMatrixAt(i, stDummy.matrix);
+
+    // Inner & outer stainless balusters rising from each step to handrail
+    for (let side = 0; side < 2; side++) {
+      const rSide = side === 0 ? (rMid - halfSpan) : (rMid + halfSpan);
+      stDummy.position.set(Math.sin(a) * rSide, ty + 0.48, Math.cos(a) * rSide);
+      stDummy.rotation.set(0, 0, 0);
+      stDummy.updateMatrix();
+      balInst.setMatrixAt(i * 2 + side, stDummy.matrix);
+    }
   }
-  const railCurve = new THREE.CatmullRomCurve3(railPts);
-  const railMesh = new THREE.Mesh(new THREE.TubeGeometry(railCurve, 20, 0.032, 6, false), materials.stainless);
-  stair.add(railMesh);
+  treadInst.instanceMatrix.needsUpdate = true;
+  nosingInst.instanceMatrix.needsUpdate = true;
+  balInst.instanceMatrix.needsUpdate = true;
+  stair.add(treadInst, nosingInst, balInst);
+
+  // Curved steel stringers, inner/outer handrails, and warm under-stringer step lighting
+  for (const rOff of [-halfSpan, halfSpan]) {
+    const r = rMid + rOff;
+    const railPts = [];
+    const stringerPts = [];
+    for (let i = 0; i <= 12; i++) {
+      const frac = i / 12;
+      const a = startAngle + frac * sweep;
+      railPts.push(new THREE.Vector3(Math.sin(a) * r, frac * floorHeight + 0.94, Math.cos(a) * r));
+      stringerPts.push(new THREE.Vector3(Math.sin(a) * r, frac * floorHeight - 0.06, Math.cos(a) * r));
+    }
+    const railMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 22, 0.028, 6, false),
+      materials.stainless
+    );
+    const stringerMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(stringerPts), 22, 0.055, 6, false),
+      materials.darkMetal
+    );
+    stair.add(railMesh, stringerMesh);
+
+    if (rOff > 0 && stairGlowMat) {
+      const lightPts = stringerPts.map((p) => new THREE.Vector3(p.x, p.y - 0.055, p.z));
+      const lightStrip = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lightPts), 20, 0.022, 5, false),
+        stairGlowMat
+      );
+      stair.add(lightStrip);
+    }
+  }
 
   return stair;
 }
@@ -276,27 +329,136 @@ export function buildMainBuilding(materials) {
   coreMesh.receiveShadow = true;
   root.add(coreMesh);
 
-  const doorGeo = new THREE.BoxGeometry(1.15, 2.22, 0.14);
+  // F-27: Center Core EV Three-Sided Stainless Architraves, Floor Indicators, & Hall Light Spill
+  const evIndicatorMat = new THREE.MeshStandardMaterial({
+    color: 0xffeec0,
+    emissive: new THREE.Color(0xffb848),
+    emissiveIntensity: 1.05,
+    roughness: 0.22,
+  });
+  const evHallSpillMat = new THREE.MeshStandardMaterial({
+    color: 0xfff5dc,
+    emissive: new THREE.Color(0xffd896),
+    emissiveIntensity: 0.85,
+    roughness: 0.30,
+  });
+  const stairGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3d4,
+    emissive: new THREE.Color(0xffd488),
+    emissiveIntensity: 0.88,
+    roughness: 0.25,
+  });
+
+  const coreDummy = new THREE.Object3D();
   const coreBandGeo = new THREE.TorusGeometry(DIM.CORE_RADIUS + 0.02, 0.035, 6, 36);
   coreBandGeo.rotateX(Math.PI / 2);
+  const coreBandInst = new THREE.InstancedMesh(coreBandGeo, materials.stainless, 9);
+
+  // EV door leaves (center-parting), 3-sided stainless architrave, floor indicator & hall light cove
+  const evCount = 9 * 2;
+  const evDoorLeafGeo = new THREE.BoxGeometry(0.54, 2.14, 0.08);
+  const evJambGeo = new THREE.BoxGeometry(0.11, 2.28, 0.16);
+  const evHeaderGeo = new THREE.BoxGeometry(1.36, 0.14, 0.18);
+  const evIndBoxGeo = new THREE.BoxGeometry(0.52, 0.18, 0.09);
+  const evIndGlowGeo = new THREE.BoxGeometry(0.42, 0.10, 0.04);
+  const evCoveGlowGeo = new THREE.BoxGeometry(1.12, 0.055, 0.06);
+
+  const evLeafInst = new THREE.InstancedMesh(evDoorLeafGeo, materials.darkMetal, evCount * 2);
+  const evJambInst = new THREE.InstancedMesh(evJambGeo, materials.stainless, evCount * 2);
+  const evHeaderInst = new THREE.InstancedMesh(evHeaderGeo, materials.stainless, evCount);
+  const evIndBoxInst = new THREE.InstancedMesh(evIndBoxGeo, materials.darkMetal, evCount);
+  const evIndGlowInst = new THREE.InstancedMesh(evIndGlowGeo, evIndicatorMat, evCount);
+  const evCoveGlowInst = new THREE.InstancedMesh(evCoveGlowGeo, evHallSpillMat, evCount);
+  const evCallBtnInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.10, 0.24, 0.05),
+    evHallSpillMat,
+    9
+  );
+
+  let evIdx = 0;
   for (let f = 0; f < 9; f++) {
-    const fy = DIM.FLOOR_Y[f];
-    const band = new THREE.Mesh(coreBandGeo, materials.stainless);
-    band.position.y = fy + 0.36;
-    root.add(band);
+    const fy = DIM.FLOOR_Y[f] + DIM.SLAB_THICKNESS;
+    coreDummy.position.set(0, fy + 0.04, 0);
+    coreDummy.rotation.set(0, 0, 0);
+    coreDummy.scale.set(1, 1, 1);
+    coreDummy.updateMatrix();
+    coreBandInst.setMatrixAt(f, coreDummy.matrix);
+
+    // Illuminated hall call-button plate between the two elevator shafts
+    const midA = Math.PI;
+    coreDummy.position.set(
+      Math.sin(midA) * (DIM.CORE_RADIUS + 0.035),
+      fy + 1.12,
+      Math.cos(midA) * (DIM.CORE_RADIUS + 0.035)
+    );
+    coreDummy.rotation.set(0, midA, 0);
+    coreDummy.updateMatrix();
+    evCallBtnInst.setMatrixAt(f, coreDummy.matrix);
 
     for (let k = 0; k < 2; k++) {
       const a = Math.PI * 0.85 + k * Math.PI * 0.3;
-      const door = new THREE.Mesh(doorGeo, materials.darkMetal);
-      door.position.set(
-        Math.sin(a) * (DIM.CORE_RADIUS + 0.02),
-        fy + 1.15,
-        Math.cos(a) * (DIM.CORE_RADIUS + 0.02)
-      );
-      door.rotation.y = a;
-      root.add(door);
+      const sinA = Math.sin(a);
+      const cosA = Math.cos(a);
+      const tanX = cosA;
+      const tanZ = -sinA;
+      const rDoor = DIM.CORE_RADIUS + 0.02;
+
+      // Twin center-parting door leaves & side architrave jambs
+      for (let side = 0; side < 2; side++) {
+        const sgn = side === 0 ? -1 : 1;
+        coreDummy.position.set(
+          sinA * rDoor + tanX * (sgn * 0.285),
+          fy + 1.07,
+          cosA * rDoor + tanZ * (sgn * 0.285)
+        );
+        coreDummy.rotation.set(0, a, 0);
+        coreDummy.updateMatrix();
+        evLeafInst.setMatrixAt(evIdx * 2 + side, coreDummy.matrix);
+
+        coreDummy.position.set(
+          sinA * (rDoor + 0.03) + tanX * (sgn * 0.625),
+          fy + 1.14,
+          cosA * (rDoor + 0.03) + tanZ * (sgn * 0.625)
+        );
+        coreDummy.updateMatrix();
+        evJambInst.setMatrixAt(evIdx * 2 + side, coreDummy.matrix);
+      }
+
+      // Top architrave header
+      coreDummy.position.set(sinA * (rDoor + 0.04), fy + 2.24, cosA * (rDoor + 0.04));
+      coreDummy.rotation.set(0, a, 0);
+      coreDummy.updateMatrix();
+      evHeaderInst.setMatrixAt(evIdx, coreDummy.matrix);
+
+      // Floor indicator housing & glowing dial above EV header
+      coreDummy.position.set(sinA * (rDoor + 0.05), fy + 2.46, cosA * (rDoor + 0.05));
+      coreDummy.updateMatrix();
+      evIndBoxInst.setMatrixAt(evIdx, coreDummy.matrix);
+
+      coreDummy.position.set(sinA * (rDoor + 0.09), fy + 2.46, cosA * (rDoor + 0.09));
+      coreDummy.updateMatrix();
+      evIndGlowInst.setMatrixAt(evIdx, coreDummy.matrix);
+
+      // Subtle warm hall light spill strip tucked under EV header
+      coreDummy.position.set(sinA * (rDoor + 0.06), fy + 2.15, cosA * (rDoor + 0.06));
+      coreDummy.updateMatrix();
+      evCoveGlowInst.setMatrixAt(evIdx, coreDummy.matrix);
+
+      evIdx++;
     }
   }
+  coreBandInst.instanceMatrix.needsUpdate = true;
+  evLeafInst.instanceMatrix.needsUpdate = true;
+  evJambInst.instanceMatrix.needsUpdate = true;
+  evHeaderInst.instanceMatrix.needsUpdate = true;
+  evIndBoxInst.instanceMatrix.needsUpdate = true;
+  evIndGlowInst.instanceMatrix.needsUpdate = true;
+  evCoveGlowInst.instanceMatrix.needsUpdate = true;
+  evCallBtnInst.instanceMatrix.needsUpdate = true;
+  root.add(
+    coreBandInst, evLeafInst, evJambInst, evHeaderInst,
+    evIndBoxInst, evIndGlowInst, evCoveGlowInst, evCallBtnInst
+  );
 
   // 2. Floor slabs (1F..9F), Radial 2,000-lux Luminous Ceilings, and 1963 Floor-by-Floor Interiors
   const slabRingShape = new THREE.Shape();
@@ -347,6 +509,18 @@ export function buildMainBuilding(materials) {
   const ceilRibMid = (DIM.CYL_INNER_RADIUS + DIM.CORE_RADIUS) * 0.5;
   const ceilRibGeo = new THREE.BoxGeometry(0.045, 0.12, ceilRibLen);
   const ceilRibInst = new THREE.InstancedMesh(ceilRibGeo, materials.stainless, 9 * 24);
+  // F-25: 4 concentric 3D aluminum louver rings per floor (36 total in 4 instanced draw calls)
+  const louverRadii = [3.05, 4.15, 5.25, 6.22];
+  const ceilRingInsts = louverRadii.map((lr) => new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(lr, lr, 0.10, 48, 1, true),
+    materials.stainless,
+    9
+  ));
+  const floorCeilTints = [
+    0xffdfa0, 0xffe2a8, 0xffe0a2, // 1F-3F San-ai retail (slightly warmer)
+    0xffe8ba, 0xffe6b2, 0xffead0, // 4F-6F Mitsubishi Electric showroom
+    0xffe7b6, 0xffe4ae, 0xffeac4, // 7F-9F Mitsubishi Sky Ring
+  ];
   const dummy = new THREE.Object3D();
   let ribIdx = 0;
 
@@ -383,7 +557,7 @@ export function buildMainBuilding(materials) {
     const ceilMat = new THREE.MeshStandardMaterial({
       color: 0xfff7e4,
       map: materials.luminousCeilingTex,
-      emissive: new THREE.Color(0xffe0a4),
+      emissive: new THREE.Color(floorCeilTints[f]),
       emissiveMap: materials.luminousCeilingTex,
       emissiveIntensity: 0.92,
       roughness: 0.32,
@@ -411,8 +585,16 @@ export function buildMainBuilding(materials) {
       const a = (i / 24) * Math.PI * 2;
       dummy.position.set(Math.sin(a) * ceilRibMid, yTop - 0.27, Math.cos(a) * ceilRibMid);
       dummy.rotation.set(0, a, 0);
+      dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       ceilRibInst.setMatrixAt(ribIdx++, dummy.matrix);
+    }
+    for (let rIdx = 0; rIdx < ceilRingInsts.length; rIdx++) {
+      dummy.position.set(0, yTop - 0.27, 0);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      ceilRingInsts[rIdx].setMatrixAt(f, dummy.matrix);
     }
 
     const floorGroup = new THREE.Group();
@@ -489,7 +671,7 @@ export function buildMainBuilding(materials) {
       }
     } else if (f === 3 || f === 4) {
       if (f === 3) {
-        floorGroup.add(createCurvedInnerStair(floorH, -Math.PI * 0.42, materials));
+        floorGroup.add(createCurvedInnerStair(floorH, -Math.PI * 0.42, materials, stairGlowMat));
         const gen = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 2.2, 20), materials.spandrelMat);
         gen.rotation.z = Math.PI / 2;
         gen.position.set(3.8, 1.1, 2.4);
@@ -505,7 +687,7 @@ export function buildMainBuilding(materials) {
       }
     } else if (f === 5 || f === 6) {
       if (f === 5) {
-        floorGroup.add(createCurvedInnerStair(floorH, Math.PI * 0.12, materials));
+        floorGroup.add(createCurvedInnerStair(floorH, Math.PI * 0.12, materials, stairGlowMat));
       }
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + f * 0.35;
@@ -515,7 +697,7 @@ export function buildMainBuilding(materials) {
         floorGroup.add(cab);
       }
     } else if (f === 7) {
-      floorGroup.add(createCurvedInnerStair(floorH, -Math.PI * 0.22, materials));
+      floorGroup.add(createCurvedInnerStair(floorH, -Math.PI * 0.22, materials, stairGlowMat));
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
         const tx = Math.sin(a) * 5.25;
@@ -530,32 +712,96 @@ export function buildMainBuilding(materials) {
         floorGroup.add(top, leg, ch);
       }
     } else if (f === 8) {
-      const railGeo = new THREE.TorusGeometry(6.18, 0.04, 8, 48);
-      railGeo.rotateX(Math.PI / 2);
-      const rail = new THREE.Mesh(railGeo, materials.stainless);
-      rail.position.y = 1.02;
-      floorGroup.add(rail);
-
-      const strandGeo = new THREE.CylinderGeometry(0.012, 0.012, 2.55, 4);
-      const strandCount = 48;
-      const strandInst = new THREE.InstancedMesh(strandGeo, materials.stainless, strandCount);
-      for (let i = 0; i < strandCount; i++) {
-        const swag = Math.floor(i / 12);
-        const local = i % 12;
-        const a = swag * (Math.PI / 2) + 0.15 + local * 0.055;
-        dummy.position.set(Math.sin(a) * 6.58, 1.48, Math.cos(a) * 6.58);
-        dummy.rotation.set(0, 0, 0);
-        dummy.updateMatrix();
-        strandInst.setMatrixAt(i, dummy.matrix);
+      // 9F Mitsubishi Sky Ring observation lounge perimeter seating accents
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.25;
+        const loungeBench = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.44, 0.56), partitionMat);
+        loungeBench.position.set(Math.sin(a) * 4.75, 0.22, Math.cos(a) * 4.75);
+        loungeBench.rotation.y = a;
+        floorGroup.add(loungeBench);
       }
-      strandInst.instanceMatrix.needsUpdate = true;
-      floorGroup.add(strandInst);
     }
 
     root.add(floorGroup);
   }
   ceilRibInst.instanceMatrix.needsUpdate = true;
   root.add(ceilRibInst);
+  for (const ringInst of ceilRingInsts) {
+    ringInst.instanceMatrix.needsUpdate = true;
+    root.add(ringInst);
+  }
+
+  // F-26: Kiyoshi Ichimura's Metal-Cord "Sudare" Curtains & Perimeter Fall-Protection Guardrails (2F..9F)
+  const guardR = DIM.CYL_INNER_RADIUS - 0.42;
+  const guardTopGeo = new THREE.TorusGeometry(guardR, 0.028, 8, 64);
+  guardTopGeo.rotateX(Math.PI / 2);
+  const guardMidGeo = new THREE.TorusGeometry(guardR, 0.016, 6, 64);
+  guardMidGeo.rotateX(Math.PI / 2);
+  const guardPostGeo = new THREE.CylinderGeometry(0.018, 0.020, 0.96, 6);
+  const guardTopInst = new THREE.InstancedMesh(guardTopGeo, materials.stainless, 8);
+  const guardMidInst = new THREE.InstancedMesh(guardMidGeo, materials.stainless, 8);
+  const guardPostInst = new THREE.InstancedMesh(guardPostGeo, materials.stainless, 8 * DIM.CURTAIN_BAYS);
+
+  const sudareR = DIM.CYL_INNER_RADIUS - 0.22;
+  const sudareCordGeo = new THREE.CylinderGeometry(0.008, 0.008, 1.0, 4);
+  const sudareTrackGeo = new THREE.TorusGeometry(sudareR, 0.018, 6, 64);
+  sudareTrackGeo.rotateX(Math.PI / 2);
+  const sudareTrackInst = new THREE.InstancedMesh(sudareTrackGeo, materials.stainless, 8);
+
+  const cordsPerFloor = 6 * 12; // 6 draped bay swags x 12 metallic cords per floor
+  const sudareCordInst = new THREE.InstancedMesh(sudareCordGeo, materials.stainless, 8 * cordsPerFloor);
+  let gpIdx = 0;
+  let scIdx = 0;
+
+  for (let f = 1; f < 9; f++) {
+    const fIdx = f - 1;
+    const yBase = DIM.FLOOR_Y[f] + DIM.SLAB_THICKNESS;
+    const yCeil = DIM.FLOOR_Y[f + 1] - 0.34;
+    const cordH = yCeil - (yBase + 0.14);
+
+    dummy.scale.set(1, 1, 1);
+    dummy.rotation.set(0, 0, 0);
+    dummy.position.set(0, yBase + 0.96, 0);
+    dummy.updateMatrix();
+    guardTopInst.setMatrixAt(fIdx, dummy.matrix);
+
+    dummy.position.set(0, yBase + 0.50, 0);
+    dummy.updateMatrix();
+    guardMidInst.setMatrixAt(fIdx, dummy.matrix);
+
+    dummy.position.set(0, yCeil, 0);
+    dummy.updateMatrix();
+    sudareTrackInst.setMatrixAt(fIdx, dummy.matrix);
+
+    for (let i = 0; i < DIM.CURTAIN_BAYS; i++) {
+      const a = (i / DIM.CURTAIN_BAYS) * Math.PI * 2;
+      dummy.position.set(Math.sin(a) * guardR, yBase + 0.48, Math.cos(a) * guardR);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      guardPostInst.setMatrixAt(gpIdx++, dummy.matrix);
+    }
+
+    // 6 partially drawn metal-cord sudare curtain swags rotated naturally per floor
+    const floorPhase = f * 0.42;
+    for (let swag = 0; swag < 6; swag++) {
+      const swagStart = floorPhase + (swag / 6) * Math.PI * 2;
+      for (let c = 0; c < 12; c++) {
+        const a = swagStart + c * 0.036;
+        dummy.position.set(Math.sin(a) * sudareR, yBase + 0.14 + cordH * 0.5, Math.cos(a) * sudareR);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, cordH, 1);
+        dummy.updateMatrix();
+        sudareCordInst.setMatrixAt(scIdx++, dummy.matrix);
+      }
+    }
+  }
+  guardTopInst.instanceMatrix.needsUpdate = true;
+  guardMidInst.instanceMatrix.needsUpdate = true;
+  guardPostInst.instanceMatrix.needsUpdate = true;
+  sudareTrackInst.instanceMatrix.needsUpdate = true;
+  sudareCordInst.instanceMatrix.needsUpdate = true;
+  root.add(guardTopInst, guardMidInst, guardPostInst, sudareTrackInst, sudareCordInst);
 
   const roofSlab = new THREE.Mesh(
     new THREE.CylinderGeometry(DIM.CYL_RADIUS + 0.06, DIM.CYL_RADIUS + 0.06, 0.45, 64),
@@ -1759,6 +2005,9 @@ export function buildMainBuilding(materials) {
     ricohDialWashLight.intensity = 14.0 * factor;
     slitGlassMat.emissiveIntensity = 0.22 * factor;
     vestibuleGlowMat.emissiveIntensity = 0.95 * factor;
+    evIndicatorMat.emissiveIntensity = 1.05 * factor;
+    evHallSpillMat.emissiveIntensity = 0.85 * factor;
+    stairGlowMat.emissiveIntensity = 0.88 * factor;
     mainSignMat.emissiveIntensity = 0.72 * factor;
     for (const tm of tenantSignMats) {
       tm.emissiveIntensity = 0.78 * factor;
