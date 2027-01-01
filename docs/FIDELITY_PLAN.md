@@ -44,9 +44,9 @@
 | `F-09` | [x] | PR-04 | `[VERIFIED]` | `src/builders/neonTower.js` | 1,296本の縦ネオン管に1.5〜2m間隔の電極折り返し・ゴムキャップ／ブーツ・碍子付き支持金物を `InstancedMesh` で追加 |
 | `F-10` | [x] | PR-04 | `[ASSUMED]` | `src/builders/neonTower.js` | ネオン塔背面フレームに高圧ネオントランス箱・配線コンジット・配電盤を配置 |
 | `F-11` | [x] | PR-04 | `[ASSUMED]` | `src/builders/neonTower.js` | 屋上トラスに籠付き昇降タラップ（梯子）、避雷針の突針・引き下げ導線を追加 |
-| `F-12` | [ ] | PR-05 | `[VERIFIED]` | `src/builders/collar.js`, `src/core/geometry.js` | 外周電照帯文字（`MITSUBISHI ELECTRIC MFG. CO.` 等の4プリセット）を2Dテクスチャから立体チャンネル文字／ネオン管表現へ刷新 |
-| `F-13` | [ ] | PR-05 | `[VERIFIED]` | `src/builders/neonTower.js`, `src/controls/sequencer.js` | 屋上ダビットから吊り下げる窓拭き用ゴンドラ本体＋吊りワイヤーを実装（`opening1963` モードでは1F→RF昇降を連動） |
-| `F-14` | [ ] | PR-05 | `[VERIFIED]` | `src/core/geometry.js`, `src/builders/neonTower.js` | 三菱スリーダイヤのマテリアルを3面独立化し、管端支持具と背面フレームへの取付ブラケットを追加 |
+| `F-12` | [x] | PR-05 | `[VERIFIED]` | `src/builders/collar.js`, `src/core/geometry.js` | 外周電照帯文字（`MITSUBISHI ELECTRIC MFG. CO.` 等の4プリセット）を2Dテクスチャから立体チャンネル文字／ネオン管表現へ刷新 |
+| `F-13` | [x] | PR-05 | `[VERIFIED]` | `src/builders/neonTower.js`, `src/controls/sequencer.js` | 屋上ダビットから吊り下げる窓拭き用ゴンドラ本体＋吊りワイヤーを実装（`opening1963` モードでは1F→RF昇降を連動） |
+| `F-14` | [x] | PR-05 | `[VERIFIED]` | `src/core/geometry.js`, `src/builders/neonTower.js` | 三菱スリーダイヤのマテリアルを3面独立化し、管端支持具と背面フレームへの取付ブラケットを追加 |
 | `F-15` | [ ] | PR-06 | `[VERIFIED]` | `src/controls/sequencer.js` | リレー式フラッシャー特有の瞬時スナップ点灯と蛍光体の微細残光カーブを導入 |
 | `F-16` | [ ] | PR-06 | `[VERIFIED]` | `src/controls/sequencer.js` | `musicSync` をサイン波疑似アニメから Web Audio API `AnalyserNode` の実FFT帯域連動へ刷新 |
 

@@ -526,13 +526,88 @@ function createPerforatedTexture() {
   return tex;
 }
 
-export function createBeltTexture(presetId) {
-  const c = document.createElement('canvas');
-  c.width = 4096;
-  c.height = 384;
-  const ctx = c.getContext('2d');
+function drawBeltGlyphs(ctx, W, H, presetId, mode = 'front') {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const isSide = mode === 'side';
+  const isShadow = mode === 'shadow';
+  const ox = isShadow ? 8 : 0;
+  const oy = isShadow ? 8 : 0;
 
-  const bgGrad = ctx.createLinearGradient(0, 0, 0, c.height);
+  const paintText = (text, x, y, color, scaleX = 1.0) => {
+    ctx.save();
+    ctx.translate(x + ox, y + oy);
+    if (scaleX !== 1.0) ctx.scale(scaleX, 1.0);
+    if (isShadow) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+      ctx.fillText(text, 0, 0);
+    } else if (isSide) {
+      ctx.fillStyle = '#262b34';
+      ctx.strokeStyle = '#383f4c';
+      ctx.lineWidth = 8;
+      ctx.strokeText(text, 0, 0);
+      ctx.fillText(text, 0, 0);
+    } else {
+      ctx.fillStyle = color;
+      ctx.fillText(text, 0, 0);
+    }
+    ctx.restore();
+  };
+
+  if (presetId === 'english1963') {
+    ctx.font = '900 132px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+    for (let i = 0; i < 2; i++) {
+      paintText('MITSUBISHI ELECTRIC MFG. CO.', ((i + 0.5) / 2) * W, H * 0.53, '#15181e', 0.84);
+    }
+  } else if (presetId === 'hiragana1963') {
+    ctx.font = '900 182px "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+    for (let i = 0; i < 3; i++) {
+      paintText('みつびしでんき', ((i + 0.5) / 3) * W, H * 0.53, '#1d2026');
+    }
+  } else if (presetId === 'kanji1965') {
+    ctx.font = '900 220px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
+    for (let i = 0; i < 4; i++) {
+      paintText('三菱電機', ((i + 0.5) / 4) * W, H * 0.53, '#101722');
+    }
+  } else if (presetId === 'neocolor1968') {
+    const segW = W / 2;
+    const neoChars = [
+      { ch: 'ネ', col: '#1b9e56' },
+      { ch: 'オ', col: '#1a75d2' },
+      { ch: 'カ', col: '#e53935' },
+      { ch: 'ラ', col: '#f57c00' },
+      { ch: 'ー', col: '#2e7d32' },
+    ];
+    for (let i = 0; i < 2; i++) {
+      const x0 = i * segW;
+      ctx.font = '900 176px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
+      paintText('三菱カラーテレビ', x0 + segW * 0.24, H * 0.53, '#131d28');
+      ctx.font = '900 194px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
+      neoChars.forEach((item, idx) => {
+        paintText(item.ch, x0 + segW * 0.56 + idx * 142, H * 0.53, item.col);
+      });
+      ctx.font = '900 172px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
+      paintText('三菱電機', x0 + segW * 0.90, H * 0.53, '#131d28');
+    }
+  }
+}
+
+export function createBeltTexture(presetId) {
+  return createBeltChannelTextures(presetId).bgTex;
+}
+
+// 3D Channel-Letter Belt Texture Set (F-12): backlit acrylic diffuser + raised metallic return + crisp front face
+export function createBeltChannelTextures(presetId) {
+  const W = 4096;
+  const H = 384;
+
+  // 1. Backlit milky acrylic background with subtle letter drop shadow & panel seams
+  const bgC = document.createElement('canvas');
+  bgC.width = W;
+  bgC.height = H;
+  const bgCtx = bgC.getContext('2d');
+
+  const bgGrad = bgCtx.createLinearGradient(0, 0, 0, H);
   if (presetId === 'kanji1965') {
     bgGrad.addColorStop(0, '#cfdbe8');
     bgGrad.addColorStop(0.14, '#f2f7fc');
@@ -544,95 +619,52 @@ export function createBeltTexture(presetId) {
     bgGrad.addColorStop(0.86, '#f7f4ec');
     bgGrad.addColorStop(1, '#d6d0c2');
   }
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, c.width, c.height);
+  bgCtx.fillStyle = bgGrad;
+  bgCtx.fillRect(0, 0, W, H);
 
   if (presetId === 'hiragana1963') {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
-    for (let y = 18; y < c.height - 18; y += 22) {
-      ctx.fillRect(0, y, c.width, 6);
-    }
+    bgCtx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+    for (let y = 18; y < H - 18; y += 22) bgCtx.fillRect(0, y, W, 6);
   }
-
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.12)';
-  ctx.lineWidth = 3;
+  bgCtx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
+  bgCtx.lineWidth = 3;
   for (let i = 0; i < 36; i++) {
-    const x = (i / 36) * c.width;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, c.height);
-    ctx.stroke();
+    const x = (i / 36) * W;
+    bgCtx.beginPath();
+    bgCtx.moveTo(x, 0);
+    bgCtx.lineTo(x, H);
+    bgCtx.stroke();
   }
+  bgCtx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+  bgCtx.fillRect(0, 0, W, 18);
+  bgCtx.fillRect(0, H - 18, W, 18);
+  drawBeltGlyphs(bgCtx, W, H, presetId, 'shadow');
 
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
-  ctx.fillRect(0, 0, c.width, 18);
-  ctx.fillRect(0, c.height - 18, c.width, 18);
+  const bgTex = new THREE.CanvasTexture(bgC);
+  bgTex.colorSpace = THREE.SRGBColorSpace;
+  bgTex.anisotropy = 8;
 
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  // 2. Metallic channel-letter extruded return walls (alpha-masked)
+  const sideC = document.createElement('canvas');
+  sideC.width = W;
+  sideC.height = H;
+  const sideCtx = sideC.getContext('2d');
+  drawBeltGlyphs(sideCtx, W, H, presetId, 'side');
+  const sideTex = new THREE.CanvasTexture(sideC);
+  sideTex.colorSpace = THREE.SRGBColorSpace;
+  sideTex.anisotropy = 8;
 
-  if (presetId === 'english1963') {
-    ctx.fillStyle = '#15181e';
-    ctx.font = '900 132px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
-    const reps = 2;
-    for (let i = 0; i < reps; i++) {
-      const cx = ((i + 0.5) / reps) * c.width;
-      ctx.save();
-      ctx.translate(cx, c.height * 0.53);
-      ctx.scale(0.84, 1.0);
-      ctx.fillText('MITSUBISHI ELECTRIC MFG. CO.', 0, 0);
-      ctx.restore();
-    }
-  } else if (presetId === 'hiragana1963') {
-    const reps = 3;
-    ctx.font = '900 182px "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
-    for (let i = 0; i < reps; i++) {
-      const cx = ((i + 0.5) / reps) * c.width;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-      ctx.fillText('みつびしでんき', cx + 8, c.height * 0.54 + 8);
-      ctx.fillStyle = '#1d2026';
-      ctx.fillText('みつびしでんき', cx, c.height * 0.53);
-    }
-  } else if (presetId === 'kanji1965') {
-    ctx.fillStyle = '#101722';
-    ctx.font = '900 220px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
-    const reps = 4;
-    for (let i = 0; i < reps; i++) {
-      const cx = ((i + 0.5) / reps) * c.width;
-      ctx.fillText('三菱電機', cx, c.height * 0.53);
-    }
-  } else if (presetId === 'neocolor1968') {
-    const reps = 2;
-    const segW = c.width / reps;
-    for (let i = 0; i < reps; i++) {
-      const x0 = i * segW;
-      ctx.font = '900 176px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
-      ctx.fillStyle = '#131d28';
-      ctx.fillText('三菱カラーテレビ', x0 + segW * 0.24, c.height * 0.53);
+  // 3. Crisp front letter plate (alpha-masked)
+  const frontC = document.createElement('canvas');
+  frontC.width = W;
+  frontC.height = H;
+  const frontCtx = frontC.getContext('2d');
+  drawBeltGlyphs(frontCtx, W, H, presetId, 'front');
+  const frontTex = new THREE.CanvasTexture(frontC);
+  frontTex.colorSpace = THREE.SRGBColorSpace;
+  frontTex.anisotropy = 8;
 
-      const neoChars = [
-        { ch: 'ネ', col: '#1b9e56' },
-        { ch: 'オ', col: '#1a75d2' },
-        { ch: 'カ', col: '#e53935' },
-        { ch: 'ラ', col: '#f57c00' },
-        { ch: 'ー', col: '#2e7d32' },
-      ];
-      ctx.font = '900 194px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
-      neoChars.forEach((item, idx) => {
-        ctx.fillStyle = item.col;
-        ctx.fillText(item.ch, x0 + segW * 0.56 + idx * 142, c.height * 0.53);
-      });
-
-      ctx.fillStyle = '#131d28';
-      ctx.font = '900 172px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
-      ctx.fillText('三菱電機', x0 + segW * 0.90, c.height * 0.53);
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
+  return { bgTex, sideTex, frontTex };
 }
 
 function createBronzeFrameTexture() {

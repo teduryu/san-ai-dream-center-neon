@@ -156,6 +156,10 @@ export function createCurvedThreeDiamondGroup({
     //    (11 closely spaced parallel tubes per arm at identical luminance — true real-world neon tube density!)
     if (thisTubeMat) {
       const tubeCount = 11;
+      const endBootGeo = new THREE.SphereGeometry(0.044, 6, 5);
+      const endBootInst = new THREE.InstancedMesh(endBootGeo, shellMat, tubeCount * 2);
+      const tmpObj = new THREE.Object3D();
+      let bIdx = 0;
       for (let k = 0; k < tubeCount; k++) {
         const u = 0.06 + (k / (tubeCount - 1)) * 0.88;
         const pts = [];
@@ -167,7 +171,28 @@ export function createCurvedThreeDiamondGroup({
         }
         const curve = new THREE.CatmullRomCurve3(pts);
         group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.036, 6, false), thisTubeMat));
+
+        // Tube-end electrode boots & clips at both ends (F-14)
+        for (const endPt of [pts[0], pts[pts.length - 1]]) {
+          tmpObj.position.copy(endPt);
+          tmpObj.rotation.set(0, 0, 0);
+          tmpObj.updateMatrix();
+          endBootInst.setMatrixAt(bIdx++, tmpObj.matrix);
+        }
       }
+      endBootInst.instanceMatrix.needsUpdate = true;
+      group.add(endBootInst);
+    }
+
+    // 5. Rear structural steel mounting brackets tying Three-Diamond shell to neon tower lattice (F-14)
+    const bracketGeo = new THREE.BoxGeometry(0.11, 0.11, 0.24);
+    for (const [bu, bv] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+      const [lx, ly] = rhombusXY(bu, bv, 0.0);
+      const [wx, wy, wz] = projectToCylinder(lx, ly, -0.09, baseAngle, baseRadius, centerY);
+      const brk = new THREE.Mesh(bracketGeo, bezelMat);
+      brk.position.set(wx, wy, wz);
+      brk.rotation.y = baseAngle + lx / baseRadius;
+      group.add(brk);
     }
   }
 

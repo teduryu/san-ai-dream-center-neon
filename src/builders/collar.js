@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DIM } from '../constants.js';
 import { createSanAiNeonLogo3D } from '../core/geometry.js';
-import { createBeltTexture } from '../core/materials.js';
+import { createBeltChannelTextures } from '../core/materials.js';
 
 export function buildCollarAndBelt(materials) {
   const root = new THREE.Group();
@@ -75,19 +75,20 @@ export function buildCollarAndBelt(materials) {
   soffit.position.y = DIM.BELT_BOTTOM - 0.06;
   root.add(soffit);
 
-  // 2. Illuminated Advertisement Belt (33.2 m - 35.1 m)
+  // 2. Illuminated Advertisement Belt with 3D Raised Channel Letters (33.2 m - 35.1 m, F-12)
   const beltH = DIM.BELT_TOP - DIM.BELT_BOTTOM;
-  const beltTextures = {
-    english1963: createBeltTexture('english1963'),
-    hiragana1963: createBeltTexture('hiragana1963'),
-    kanji1965: createBeltTexture('kanji1965'),
-    neocolor1968: createBeltTexture('neocolor1968'),
+  const beltCenterY = DIM.BELT_BOTTOM + beltH / 2;
+  const beltTexSets = {
+    english1963: createBeltChannelTextures('english1963'),
+    hiragana1963: createBeltChannelTextures('hiragana1963'),
+    kanji1965: createBeltChannelTextures('kanji1965'),
+    neocolor1968: createBeltChannelTextures('neocolor1968'),
   };
 
   const beltMat = new THREE.MeshStandardMaterial({
-    map: beltTextures.english1963,
+    map: beltTexSets.english1963.bgTex,
     emissive: new THREE.Color(0xfff6e8),
-    emissiveMap: beltTextures.english1963,
+    emissiveMap: beltTexSets.english1963.bgTex,
     emissiveIntensity: 0.68,
     roughness: 0.34,
     metalness: 0.08,
@@ -102,13 +103,61 @@ export function buildCollarAndBelt(materials) {
     false
   );
   const beltMesh = new THREE.Mesh(beltGeo, beltMat);
-  beltMesh.position.y = DIM.BELT_BOTTOM + beltH / 2;
+  beltMesh.position.y = beltCenterY;
   beltMesh.rotation.y = -Math.PI * 0.5;
   beltMesh.castShadow = true;
   root.add(beltMesh);
 
+  // 36 slim vertical stainless acrylic-panel joint strips around the backlit belt
+  const jointBarGeo = new THREE.BoxGeometry(0.028, beltH - 0.14, 0.026);
+  const jointBarInst = new THREE.InstancedMesh(jointBarGeo, materials.stainless, 36);
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    dummy.position.set(Math.sin(a) * (DIM.BELT_RADIUS + 0.012), beltCenterY, Math.cos(a) * (DIM.BELT_RADIUS + 0.012));
+    dummy.rotation.set(0, a, 0);
+    dummy.updateMatrix();
+    jointBarInst.setMatrixAt(i, dummy.matrix);
+  }
+  jointBarInst.instanceMatrix.needsUpdate = true;
+  root.add(jointBarInst);
+
+  // 3D Raised Channel Letter Layers: 4 extruded metallic return shells + crisp front plate (~7.6 cm projection)
+  const channelSideMat = new THREE.MeshStandardMaterial({
+    map: beltTexSets.english1963.sideTex,
+    alphaTest: 0.45,
+    roughness: 0.38,
+    metalness: 0.62,
+    side: THREE.DoubleSide,
+  });
+  for (const rOff of [0.018, 0.034, 0.050, 0.066]) {
+    const sideShell = new THREE.Mesh(
+      new THREE.CylinderGeometry(DIM.BELT_RADIUS + rOff, DIM.BELT_RADIUS + rOff, beltH, 72, 1, true),
+      channelSideMat
+    );
+    sideShell.position.y = beltCenterY;
+    sideShell.rotation.y = -Math.PI * 0.5;
+    root.add(sideShell);
+  }
+
+  const channelFrontMat = new THREE.MeshStandardMaterial({
+    map: beltTexSets.english1963.frontTex,
+    alphaTest: 0.45,
+    roughness: 0.24,
+    metalness: 0.25,
+    emissive: new THREE.Color(0x11151d),
+    emissiveIntensity: 0.08,
+    side: THREE.FrontSide,
+  });
+  const channelFront = new THREE.Mesh(
+    new THREE.CylinderGeometry(DIM.BELT_RADIUS + 0.076, DIM.BELT_RADIUS + 0.076, beltH, 72, 1, true),
+    channelFrontMat
+  );
+  channelFront.position.y = beltCenterY;
+  channelFront.rotation.y = -Math.PI * 0.5;
+  root.add(channelFront);
+
   // Top & bottom stainless steel belt moldings
-  const trimGeo = new THREE.TorusGeometry(DIM.BELT_RADIUS + 0.045, 0.065, 8, 72);
+  const trimGeo = new THREE.TorusGeometry(DIM.BELT_RADIUS + 0.065, 0.068, 8, 72);
   trimGeo.rotateX(Math.PI / 2);
   const trimBot = new THREE.Mesh(trimGeo, materials.stainless);
   trimBot.position.y = DIM.BELT_BOTTOM + 0.05;
@@ -117,16 +166,23 @@ export function buildCollarAndBelt(materials) {
   root.add(trimBot, trimTop);
 
   function setBeltPreset(presetId) {
-    const tex = beltTextures[presetId] || beltTextures.english1963;
-    beltMat.map = tex;
-    beltMat.emissiveMap = tex;
+    const set = beltTexSets[presetId] || beltTexSets.english1963;
+    beltMat.map = set.bgTex;
+    beltMat.emissiveMap = set.bgTex;
     beltMat.needsUpdate = true;
+
+    channelSideMat.map = set.sideTex;
+    channelSideMat.needsUpdate = true;
+
+    channelFrontMat.map = set.frontTex;
+    channelFrontMat.needsUpdate = true;
   }
 
   function setLighting(neonOn, intensityScale = 1.0) {
     sanAiNeonMat.emissiveIntensity = neonOn ? 1.55 * intensityScale : 0.08;
     sanAiNeonMat.color.setHex(neonOn ? 0xff4233 : 0x7c1f1a);
     beltMat.emissiveIntensity = neonOn ? 0.68 * intensityScale : 0.06;
+    channelFrontMat.emissiveIntensity = neonOn ? 0.10 * intensityScale : 0.02;
   }
 
   return {
