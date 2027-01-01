@@ -69,7 +69,7 @@ export const DIM = {
   REAR_WING_WIDTH: 4.9,        // Front clock face width
   REAR_WING_DEPTH: 7.8,        // Tail depth extending back-right (stem of the "4"-shaped site)
   REAR_WING_HEIGHT: 31.2,      // Rises flush to 9F eaves / San-ai collar line
-  REAR_WING_OFFSET_X: 8.45,    // Center X (closest corner r = 7.33 m > 7.10 m, zero glass intrusion)
+  REAR_WING_OFFSET_X: 8.45,    // Center X (closest corner r = 7.40 m > 7.10 m, zero glass intrusion)
   REAR_WING_OFFSET_Z: -6.25,   // Center Z (tucked tightly behind cylinder's right shoulder)
   REAR_WING_ROT_Y: 0.28,       // +16 deg angled toward Ginza 4-chome / Harumi-dori
 };
