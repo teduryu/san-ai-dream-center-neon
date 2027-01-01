@@ -808,3 +808,92 @@ export function createVerticalBannerTexture({ bg, fg, accent, lines, topMark = f
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+// 1963 1F Illuminated Tenant / Entrance Fascia Sign Texture (F-22)
+export function createTenantSignTexture({
+  title,
+  subtitle = '',
+  bg = '#faf4e6',
+  fg = '#1c1816',
+  accent = '#c62828',
+}) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  // Subtle top & bottom accent pinstripes
+  ctx.fillStyle = accent;
+  ctx.fillRect(24, 18, c.width - 48, 8);
+  ctx.fillRect(24, c.height - 26, c.width - 48, 8);
+
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (subtitle) {
+    ctx.font = '700 84px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
+    ctx.fillText(title, c.width / 2, 108);
+    ctx.fillStyle = accent;
+    ctx.font = '700 40px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText(subtitle, c.width / 2, 184);
+  } else {
+    ctx.font = '700 96px "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif';
+    ctx.fillText(title, c.width / 2, c.height / 2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// 1963 Architectural Credit Plaque & Cornerstone (定礎板) Bronze/Granite Texture (F-22)
+export function createCornerstonePlaqueTexture(kind = 'cornerstone') {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 320;
+  const ctx = c.getContext('2d');
+
+  if (kind === 'cornerstone') {
+    // Dark polished granite / cast-bronze cornerstone plaque
+    ctx.fillStyle = '#201e1c';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = '#c8a86b';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(14, 14, c.width - 28, c.height - 28);
+
+    ctx.fillStyle = '#e5cf9b';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 96px "Hiragino Mincho ProN", "Yu Mincho", serif';
+    ctx.fillText('定　礎', c.width / 2, 128);
+    ctx.font = '600 32px "Hiragino Mincho ProN", "Yu Mincho", serif';
+    ctx.fillText('昭和三十八年一月十三日', c.width / 2, 232);
+  } else {
+    // Cast-bronze architectural credit plaque (建築銘板)
+    ctx.fillStyle = '#2b241c';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = '#b99352';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(12, 12, c.width - 24, c.height - 24);
+
+    ctx.fillStyle = '#ebd6a4';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 40px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+    ctx.fillText('三愛ドリームセンター', c.width / 2, 74);
+    ctx.font = '500 24px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+    ctx.fillText('設計・監理　日建設計工務株式会社', c.width / 2, 144);
+    ctx.fillText('施　　工　　株式会社竹中工務店', c.width / 2, 192);
+    ctx.fillStyle = '#c9ad74';
+    ctx.font = '500 22px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText('COMPLETED JANUARY 13, 1963', c.width / 2, 254);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
