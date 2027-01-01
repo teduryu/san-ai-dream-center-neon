@@ -35,7 +35,7 @@
 | `F-05` | [x] | PR-02 | `[VERIFIED]` | `src/core/renderer.js`, `src/constants.js` | `ACESFilmicToneMapping` と連携した選択的ブルームの閾値・強度を確立し、`neonClose` 近接・逆光角でも白飛びしないネオンハレーションを実現 |
 | `F-06` | [x] | PR-03 | `[ASSUMED]` | `src/core/renderer.js` | 銀座四丁目（和光・森永地球儀・街灯・路面光）の光源分布を反映した高解像度PMREM環境マップへ刷新し、曲面ガラスと凸面黒鏡の映り込みを向上 |
 | `F-07` | [x] | PR-03 | `[VERIFIED]` | `src/builders/building.js`, `src/core/materials.js` | 曲面ガラスに24分割パネルの目地・シーリングとカスタムフレネル反射を導入し、背面90°の網入り曲げガラス（250枚）の近接視認性を強化 |
-| `F-08` | [x] | PR-03 | `[ASSUMED]` | `src/core/renderer.js`, `src/core/materials.js` | 地面にアスファルトの微細ラフネスと夜間反射を導入し、交差点の照り返しを表現 |
+| `F-08` | [x] | PR-03 | `[ASSUMED]` | `src/core/renderer.js` | 地面プレートを実装（のち建築単体展示方針によりアスファルト道路表現を廃しニュートラルな床面へ簡素化） |
 
 ### Phase 2: 屋上ネオン広告塔・サインの物理工作物化（PR-04〜PR-06）
 
@@ -76,9 +76,9 @@
 
 | ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
 | :--- | :---: | :---: | :---: | :--- | :--- |
-| `F-29` | [x] | PR-12 | `[VERIFIED]` | `src/core/renderer.js`, `src/builders/streetscape.js` | 中央通り（幅員約27m）・晴海通り（幅員約18m）の舗装・横断歩道・歩道タイル・縁石・街路灯・信号機・地下鉄銀座駅出入口（A2側）を実装 |
-| `F-30` | [x] | PR-12 | `[VERIFIED]` | `src/builders/streetscape.js` | 1963年当時の東京都電軌道・架線柱および三愛寄贈の円筒形銀座四丁目交番を配置 |
-| `F-31` | [x] | PR-12 | `[VERIFIED]` | `src/builders/streetscape.js`, `index.html` | 遠景コンテキスト（和光・三越・1963年低層2階建て商店群・森永地球儀ネオン遠景シルエット）をUIトグル付きで追加 |
+| `F-29` | [x] | PR-12 | `[VERIFIED]` | *(Removed)* | 周辺道路・歩道・街路灯・信号機・地下鉄出入口を一時実装後、建物・ネオン単体再現方針に従い削除 |
+| `F-30` | [x] | PR-12 | `[VERIFIED]` | *(Removed)* | 東京都電軌道・架線柱および円筒形銀座四丁目交番を一時実装後、建物・ネオン単体再現方針に従い削除 |
+| `F-31` | [x] | PR-12 | `[VERIFIED]` | *(Removed)* | 和光・三越・低層商店群・森永地球儀ネオン遠景シルエットおよびUIトグルを一時実装後、建物・ネオン単体再現方針に従い削除 |
 
 ### Phase 6: GLB完全同期＆最終品質保証（PR-13〜PR-14）
 
