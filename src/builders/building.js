@@ -472,27 +472,82 @@ export function buildMainBuilding(materials) {
   );
 
   // 2. Floor slabs (1F..9F), Radial 2,000-lux Luminous Ceilings, and 1963 Floor-by-Floor Interiors
-  const slabRingShape = new THREE.Shape();
-  slabRingShape.absarc(0, 0, DIM.CYL_INNER_RADIUS, 0, Math.PI * 2, false);
-  const coreHole = new THREE.Path();
-  coreHole.absarc(0, 0, DIM.CORE_RADIUS - 0.05, 0, Math.PI * 2, true);
-  slabRingShape.holes.push(coreHole);
+  // Duplex stair opening specs: f = lower floor index (3->4, 5->6, 7->8)
+  const DUPLEX_STAIRS = {
+    3: { startAngle: -Math.PI * 0.42, sweep: 0.74 },
+    5: { startAngle: Math.PI * 0.12, sweep: 0.74 },
+    7: { startAngle: -Math.PI * 0.22, sweep: 0.74 },
+  };
+  const STAIR_OPEN_R_IN = 2.72;
+  const STAIR_OPEN_R_OUT = 3.78;
+  const STAIR_OPEN_PAD = 0.04;
 
-  const slabGeo = new THREE.ExtrudeGeometry(slabRingShape, {
-    depth: DIM.SLAB_THICKNESS,
-    bevelEnabled: false,
-    curveSegments: 48,
-  });
-  slabGeo.rotateX(Math.PI / 2);
-
-  const ceilGeo = new THREE.RingGeometry(DIM.CORE_RADIUS + 0.22, DIM.CYL_INNER_RADIUS - 0.18, 48, 2);
-  const cPos = ceilGeo.attributes.position;
-  const cUv = ceilGeo.attributes.uv;
-  const maxR = DIM.CYL_INNER_RADIUS - 0.18;
-  for (let i = 0; i < cPos.count; i++) {
-    cUv.setXY(i, (cPos.getX(i) / (maxR * 2)) + 0.5, (cPos.getY(i) / (maxR * 2)) + 0.5);
+  function makeStairWellHolePath(startAngle, sweep) {
+    // Shape (sx, sy) maps via rotateX(+PI/2) to world (X = sx, Z = sy)
+    // World angle a => X = r sin(a), Z = r cos(a) => Shape polar phi = PI/2 - a
+    const phi0 = Math.PI * 0.5 - (startAngle - STAIR_OPEN_PAD);
+    const phi1 = Math.PI * 0.5 - (startAngle + sweep + STAIR_OPEN_PAD);
+    const hole = new THREE.Path();
+    hole.moveTo(Math.cos(phi0) * STAIR_OPEN_R_OUT, Math.sin(phi0) * STAIR_OPEN_R_OUT);
+    hole.absarc(0, 0, STAIR_OPEN_R_OUT, phi0, phi1, true);
+    hole.lineTo(Math.cos(phi1) * STAIR_OPEN_R_IN, Math.sin(phi1) * STAIR_OPEN_R_IN);
+    hole.absarc(0, 0, STAIR_OPEN_R_IN, phi1, phi0, false);
+    hole.closePath();
+    return hole;
   }
-  ceilGeo.rotateX(Math.PI / 2);
+
+  function makeSlabGeoWithStairHole(stairSpec) {
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, DIM.CYL_INNER_RADIUS, 0, Math.PI * 2, false);
+    const coreH = new THREE.Path();
+    coreH.absarc(0, 0, DIM.CORE_RADIUS - 0.05, 0, Math.PI * 2, true);
+    shape.holes.push(coreH);
+    if (stairSpec) {
+      shape.holes.push(makeStairWellHolePath(stairSpec.startAngle, stairSpec.sweep));
+    }
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: DIM.SLAB_THICKNESS,
+      bevelEnabled: false,
+      curveSegments: 48,
+    });
+    geo.rotateX(Math.PI / 2);
+    return geo;
+  }
+
+  function makeCeilGeoWithStairHole(stairSpec) {
+    const maxR = DIM.CYL_INNER_RADIUS - 0.18;
+    const minR = DIM.CORE_RADIUS + 0.22;
+    let geo;
+    if (!stairSpec) {
+      geo = new THREE.RingGeometry(minR, maxR, 48, 2);
+    } else {
+      const shape = new THREE.Shape();
+      shape.absarc(0, 0, maxR, 0, Math.PI * 2, false);
+      const coreH = new THREE.Path();
+      coreH.absarc(0, 0, minR, 0, Math.PI * 2, true);
+      shape.holes.push(coreH);
+      shape.holes.push(makeStairWellHolePath(stairSpec.startAngle, stairSpec.sweep));
+      geo = new THREE.ShapeGeometry(shape, 48);
+    }
+    const cPos = geo.attributes.position;
+    const cUv = geo.attributes.uv;
+    for (let i = 0; i < cPos.count; i++) {
+      cUv.setXY(i, (cPos.getX(i) / (maxR * 2)) + 0.5, (cPos.getY(i) / (maxR * 2)) + 0.5);
+    }
+    geo.rotateX(Math.PI / 2);
+    return geo;
+  }
+
+  function angleInStairOpening(a, stairSpec) {
+    if (!stairSpec) return false;
+    let d = a - stairSpec.startAngle;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d >= -STAIR_OPEN_PAD && d <= stairSpec.sweep + STAIR_OPEN_PAD;
+  }
+
+  const slabGeo = makeSlabGeoWithStairHole(null);
+  const ceilGeo = makeCeilGeoWithStairHole(null);
 
   const pedestalGeo = new THREE.CylinderGeometry(0.55, 0.62, 0.92, 16);
   const partitionGeo = new THREE.BoxGeometry(1.78, 1.88, 0.14);
@@ -562,30 +617,61 @@ export function buildMainBuilding(materials) {
     const yTop = DIM.FLOOR_Y[f + 1];
     const floorH = yTop - yBot;
 
-    const slab = new THREE.Mesh(slabGeo, materials.concreteFloor);
+    // Upper floors of duplex pairs (5F=4, 7F=6, 9F=8) get a matching stair-well slab opening
+    const upperStairSpec = DUPLEX_STAIRS[f - 1] || null;
+    const floorSlabGeo = upperStairSpec ? makeSlabGeoWithStairHole(upperStairSpec) : slabGeo;
+    const slab = new THREE.Mesh(floorSlabGeo, materials.concreteFloor);
     slab.position.y = yBot + DIM.SLAB_THICKNESS;
     slab.receiveShadow = true;
     root.add(slab);
 
-    const spandrelGeo = new THREE.CylinderGeometry(
-      DIM.CYL_RADIUS + 0.025,
-      DIM.CYL_RADIUS + 0.025,
-      DIM.SPANDREL_HEIGHT,
-      48,
-      1,
-      true
-    );
-    const spandrel = new THREE.Mesh(spandrelGeo, materials.spandrelMat);
-    spandrel.position.y = yBot + DIM.SPANDREL_HEIGHT * 0.5;
-    root.add(spandrel);
+    // 1F (f === 0) spandrel & flashings skip main entrance (bays 23,0: -15..+15 deg) & sub-entrance (bay 20: -60..-45 deg)
+    const entSkipArcs = f === 0
+      ? [
+          { start: Math.PI / 12, len: (Math.PI * 19) / 12, segs: 40 },
+          { start: -Math.PI / 4, len: Math.PI / 6, segs: 8 },
+        ]
+      : [{ start: 0, len: Math.PI * 2, segs: 48 }];
 
-    const flashGeo = new THREE.TorusGeometry(DIM.CYL_RADIUS + 0.055, 0.028, 6, 64);
-    flashGeo.rotateX(Math.PI / 2);
-    const flashTop = new THREE.Mesh(flashGeo, materials.stainless);
-    flashTop.position.y = yBot + DIM.SPANDREL_HEIGHT;
-    const flashBot = new THREE.Mesh(flashGeo, materials.stainless);
-    flashBot.position.y = yBot + 0.03;
-    root.add(flashTop, flashBot);
+    for (const arc of entSkipArcs) {
+      const spandrelGeo = new THREE.CylinderGeometry(
+        DIM.CYL_RADIUS + 0.025,
+        DIM.CYL_RADIUS + 0.025,
+        DIM.SPANDREL_HEIGHT,
+        arc.segs,
+        1,
+        true,
+        arc.start,
+        arc.len
+      );
+      const spandrel = new THREE.Mesh(spandrelGeo, materials.spandrelMat);
+      spandrel.position.y = yBot + DIM.SPANDREL_HEIGHT * 0.5;
+      root.add(spandrel);
+
+      if (f === 0) {
+        // Partial arc flashing rings for 1F
+        const fPts = [];
+        for (let s = 0; s <= arc.segs; s++) {
+          const th = arc.start + (s / arc.segs) * arc.len;
+          fPts.push(new THREE.Vector3(Math.sin(th) * (DIM.CYL_RADIUS + 0.055), 0, Math.cos(th) * (DIM.CYL_RADIUS + 0.055)));
+        }
+        const arcFlashGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fPts), arc.segs, 0.028, 6, false);
+        const flashTop = new THREE.Mesh(arcFlashGeo, materials.stainless);
+        flashTop.position.y = yBot + DIM.SPANDREL_HEIGHT;
+        const flashBot = new THREE.Mesh(arcFlashGeo, materials.stainless);
+        flashBot.position.y = yBot + 0.03;
+        root.add(flashTop, flashBot);
+      }
+    }
+    if (f > 0) {
+      const flashGeo = new THREE.TorusGeometry(DIM.CYL_RADIUS + 0.055, 0.028, 6, 64);
+      flashGeo.rotateX(Math.PI / 2);
+      const flashTop = new THREE.Mesh(flashGeo, materials.stainless);
+      flashTop.position.y = yBot + DIM.SPANDREL_HEIGHT;
+      const flashBot = new THREE.Mesh(flashGeo, materials.stainless);
+      flashBot.position.y = yBot + 0.03;
+      root.add(flashTop, flashBot);
+    }
 
     const ceilMat = new THREE.MeshStandardMaterial({
       color: 0xfff7e4,
@@ -598,7 +684,10 @@ export function buildMainBuilding(materials) {
     });
     floorCeilings.push(ceilMat);
 
-    const ceilMesh = new THREE.Mesh(ceilGeo, ceilMat);
+    // Lower floors of duplex pairs (4F=3, 6F=5, 8F=7) get a matching stair-well ceiling opening
+    const lowerStairSpec = DUPLEX_STAIRS[f] || null;
+    const floorCeilGeo = lowerStairSpec ? makeCeilGeoWithStairHole(lowerStairSpec) : ceilGeo;
+    const ceilMesh = new THREE.Mesh(floorCeilGeo, ceilMat);
     ceilMesh.position.y = yTop - 0.22;
     root.add(ceilMesh);
 
@@ -616,18 +705,46 @@ export function buildMainBuilding(materials) {
 
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
-      dummy.position.set(Math.sin(a) * ceilRibMid, yTop - 0.27, Math.cos(a) * ceilRibMid);
-      dummy.rotation.set(0, a, 0);
-      dummy.scale.set(1, 1, 1);
+      if (angleInStairOpening(a, lowerStairSpec)) {
+        // Shorten ceiling rib to outer portion beyond stair well (r = 3.82 .. CYL_INNER_RADIUS - 0.25)
+        const outerLen = (DIM.CYL_INNER_RADIUS - 0.25) - (STAIR_OPEN_R_OUT + 0.04);
+        const outerMid = (DIM.CYL_INNER_RADIUS - 0.25 + STAIR_OPEN_R_OUT + 0.04) * 0.5;
+        dummy.position.set(Math.sin(a) * outerMid, yTop - 0.27, Math.cos(a) * outerMid);
+        dummy.rotation.set(0, a, 0);
+        dummy.scale.set(1, 1, outerLen / ceilRibLen);
+      } else {
+        dummy.position.set(Math.sin(a) * ceilRibMid, yTop - 0.27, Math.cos(a) * ceilRibMid);
+        dummy.rotation.set(0, a, 0);
+        dummy.scale.set(1, 1, 1);
+      }
       dummy.updateMatrix();
       ceilRibInst.setMatrixAt(ribIdx++, dummy.matrix);
     }
     for (let rIdx = 0; rIdx < ceilRingInsts.length; rIdx++) {
-      dummy.position.set(0, yTop - 0.27, 0);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      ceilRingInsts[rIdx].setMatrixAt(f, dummy.matrix);
+      const lr = louverRadii[rIdx];
+      if (lowerStairSpec && lr >= STAIR_OPEN_R_IN && lr <= STAIR_OPEN_R_OUT) {
+        // Hide full ring instance and place an open arc skipping the stair opening
+        dummy.position.set(0, -100, 0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        ceilRingInsts[rIdx].setMatrixAt(f, dummy.matrix);
+
+        const openStart = lowerStairSpec.startAngle + lowerStairSpec.sweep + STAIR_OPEN_PAD;
+        const openLen = Math.PI * 2 - (lowerStairSpec.sweep + STAIR_OPEN_PAD * 2);
+        const partRing = new THREE.Mesh(
+          new THREE.CylinderGeometry(lr, lr, 0.10, 44, 1, true, openStart, openLen),
+          materials.stainless
+        );
+        partRing.position.y = yTop - 0.27;
+        root.add(partRing);
+      } else {
+        dummy.position.set(0, yTop - 0.27, 0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        ceilRingInsts[rIdx].setMatrixAt(f, dummy.matrix);
+      }
     }
 
     const floorGroup = new THREE.Group();
@@ -976,20 +1093,53 @@ export function buildMainBuilding(materials) {
 
   // 3. 24-Bay Curved Glass Curtain Wall & Compound T-Fin Mullions
   // 24-bay aligned curved glass (18 front tempered bays + 6 rear Shinko wired bays, F-07)
+  // Upper floors (2F..9F): continuous front curved glass
+  const upperH = (DIM.BUILDING_HEIGHT - 0.2) - DIM.FLOOR_Y[1];
   const frontGlassGeo = new THREE.CylinderGeometry(
     DIM.CYL_GLASS_RADIUS,
     DIM.CYL_GLASS_RADIUS,
-    DIM.BUILDING_HEIGHT - 0.4,
+    upperH,
     54,
-    9,
+    8,
     true,
     -Math.PI * 0.75,
     Math.PI * 1.5
   );
   const frontGlass = new THREE.Mesh(frontGlassGeo, materials.glassCurtain);
-  frontGlass.position.y = DIM.BUILDING_HEIGHT / 2;
+  frontGlass.position.y = DIM.FLOOR_Y[1] + upperH * 0.5;
   frontGlass.renderOrder = 2;
   root.add(frontGlass);
+
+  // 1F front curved glass split around main entrance (-15..+15 deg) & sub-entrance (-60..-45 deg)
+  const g1fH = DIM.FLOOR_Y[1] - 0.2;
+  const g1fArcs = [
+    { start: -Math.PI * 0.75, len: (Math.PI * 5) / 12, segs: 15 },
+    { start: -Math.PI * 0.25, len: Math.PI / 6, segs: 6 },
+    { start: Math.PI / 12, len: (Math.PI * 2) / 3, segs: 24 },
+  ];
+  for (const ga of g1fArcs) {
+    const g1f = new THREE.Mesh(
+      new THREE.CylinderGeometry(DIM.CYL_GLASS_RADIUS, DIM.CYL_GLASS_RADIUS, g1fH, ga.segs, 1, true, ga.start, ga.len),
+      materials.glassCurtain
+    );
+    g1f.position.y = 0.2 + g1fH * 0.5;
+    g1f.renderOrder = 2;
+    root.add(g1f);
+  }
+  // Transom glass above 1F main entrance header (y = 2.95..4.20) & sub-entrance header (y = 2.70..4.20)
+  const mainTransomGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(DIM.CYL_GLASS_RADIUS, DIM.CYL_GLASS_RADIUS, DIM.FLOOR_Y[1] - 2.95, 6, 1, true, -Math.PI / 12, Math.PI / 6),
+    materials.glassCurtain
+  );
+  mainTransomGlass.position.y = (2.95 + DIM.FLOOR_Y[1]) * 0.5;
+  mainTransomGlass.renderOrder = 2;
+  const subTransomGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(DIM.CYL_GLASS_RADIUS, DIM.CYL_GLASS_RADIUS, DIM.FLOOR_Y[1] - 2.70, 3, 1, true, -Math.PI / 3, Math.PI / 12),
+    materials.glassCurtain
+  );
+  subTransomGlass.position.y = (2.70 + DIM.FLOOR_Y[1]) * 0.5;
+  subTransomGlass.renderOrder = 2;
+  root.add(mainTransomGlass, subTransomGlass);
 
   const rearGlassGeo = new THREE.CylinderGeometry(
     DIM.CYL_GLASS_RADIUS,
@@ -1023,23 +1173,28 @@ export function buildMainBuilding(materials) {
     const sinA = Math.sin(a);
     const cosA = Math.cos(a);
 
-    dummy.scale.set(1, 1, 1);
+    // Mullion i = 0 (a = 0 deg) starts above 1F main entrance portal (y = FLOOR_Y[1])
+    const mYBot = i === 0 ? DIM.FLOOR_Y[1] : 0;
+    const mScaleY = (DIM.BUILDING_HEIGHT - mYBot) / DIM.BUILDING_HEIGHT;
+    const mCenterY = (DIM.BUILDING_HEIGHT + mYBot) * 0.5;
+
+    dummy.scale.set(1, mScaleY, 1);
     dummy.rotation.set(0, a, 0);
 
-    dummy.position.set(sinA * (DIM.CYL_RADIUS - 0.02), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_RADIUS - 0.02));
+    dummy.position.set(sinA * (DIM.CYL_RADIUS - 0.02), mCenterY, cosA * (DIM.CYL_RADIUS - 0.02));
     dummy.updateMatrix();
     mCoreInst.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(sinA * (DIM.CYL_RADIUS + 0.06), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_RADIUS + 0.06));
+    dummy.position.set(sinA * (DIM.CYL_RADIUS + 0.06), mCenterY, cosA * (DIM.CYL_RADIUS + 0.06));
     dummy.updateMatrix();
     mFinInst.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(sinA * (DIM.CYL_GLASS_RADIUS + 0.01), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_GLASS_RADIUS + 0.01));
+    dummy.position.set(sinA * (DIM.CYL_GLASS_RADIUS + 0.01), mCenterY, cosA * (DIM.CYL_GLASS_RADIUS + 0.01));
     dummy.updateMatrix();
     mGaskInst.setMatrixAt(i, dummy.matrix);
 
     // Outer extruded T-cap nosing lip on each vertical fin
-    dummy.position.set(sinA * (DIM.CYL_RADIUS + 0.175), DIM.BUILDING_HEIGHT / 2, cosA * (DIM.CYL_RADIUS + 0.175));
+    dummy.position.set(sinA * (DIM.CYL_RADIUS + 0.175), mCenterY, cosA * (DIM.CYL_RADIUS + 0.175));
     dummy.updateMatrix();
     mNoseInst.setMatrixAt(i, dummy.matrix);
   }
@@ -1060,23 +1215,47 @@ export function buildMainBuilding(materials) {
     1,
     true
   );
-  const transomInst = new THREE.InstancedMesh(transomGeo, materials.stainless, 9);
-  const dripInst = new THREE.InstancedMesh(dripRingGeo, materials.stainless, 9);
-  for (let f = 0; f < 9; f++) {
+  // Full 360-deg transoms & drips for 2F..9F (8 floors); 1F uses entrance-cleared arcs
+  const transomInst = new THREE.InstancedMesh(transomGeo, materials.stainless, 8);
+  const dripInst = new THREE.InstancedMesh(dripRingGeo, materials.stainless, 8);
+  for (let f = 1; f < 9; f++) {
     const yMid = DIM.FLOOR_Y[f] + (DIM.FLOOR_Y[f + 1] - DIM.FLOOR_Y[f]) * 0.52;
     dummy.position.set(0, yMid, 0);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
-    transomInst.setMatrixAt(f, dummy.matrix);
+    transomInst.setMatrixAt(f - 1, dummy.matrix);
 
     dummy.position.set(0, DIM.FLOOR_Y[f] + DIM.SPANDREL_HEIGHT + 0.015, 0);
     dummy.updateMatrix();
-    dripInst.setMatrixAt(f, dummy.matrix);
+    dripInst.setMatrixAt(f - 1, dummy.matrix);
   }
   transomInst.instanceMatrix.needsUpdate = true;
   dripInst.instanceMatrix.needsUpdate = true;
   root.add(transomInst, dripInst);
+
+  // 1F partial drip & transom arcs skipping main entrance (-15..+15 deg) & sub-entrance (-60..-45 deg)
+  const y1fMid = DIM.FLOOR_Y[0] + (DIM.FLOOR_Y[1] - DIM.FLOOR_Y[0]) * 0.52;
+  for (const arc of [
+    { start: Math.PI / 12, len: (Math.PI * 19) / 12, segs: 40 },
+    { start: -Math.PI / 4, len: Math.PI / 6, segs: 8 },
+  ]) {
+    const drip1f = new THREE.Mesh(
+      new THREE.CylinderGeometry(DIM.CYL_RADIUS + 0.04, DIM.CYL_RADIUS + 0.115, 0.055, arc.segs, 1, true, arc.start, arc.len),
+      materials.stainless
+    );
+    drip1f.position.y = DIM.FLOOR_Y[0] + DIM.SPANDREL_HEIGHT + 0.015;
+    const tPts = [];
+    for (let s = 0; s <= arc.segs; s++) {
+      const th = arc.start + (s / arc.segs) * arc.len;
+      tPts.push(new THREE.Vector3(Math.sin(th) * (DIM.CYL_RADIUS + 0.02), y1fMid, Math.cos(th) * (DIM.CYL_RADIUS + 0.02)));
+    }
+    const trans1f = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tPts), arc.segs, 0.030, 6, false),
+      materials.stainless
+    );
+    root.add(drip1f, trans1f);
+  }
 
   // F-21b: 24-Segment Precast Concrete (PC) Slab Radial Joints (PC24分割スラブ目地)
   const slabJointLen = (DIM.CYL_INNER_RADIUS - 0.04) - (DIM.CORE_RADIUS + 0.02);
@@ -2161,7 +2340,7 @@ export function buildMainBuilding(materials) {
       floorCeilings[i].emissiveIntensity = 0.92 * factor;
     }
     interiorLights.forEach((l, idx) => {
-      l.intensity = (idx === 0 ? 0.38 : 0.30) * factor;
+      l.intensity = (idx === 0 ? 26.0 : 20.0) * factor;
     });
     clockRimMat.emissiveIntensity = 0.72 * factor;
     ricohLetterMat.emissiveIntensity = 0.10 * factor;

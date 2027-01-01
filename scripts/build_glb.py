@@ -52,23 +52,31 @@ def _img_to_png_bytes(img: Image.Image) -> bytes:
 # =============================================================================
 
 def make_belt_png() -> bytes:
-    w, h = 1024, 128
+    w, h = 2048, 192
     img = Image.new("RGBA", (w, h), (247, 244, 232, 255))
     draw = ImageDraw.Draw(img)
     # Top & bottom brushed metal border bands
-    draw.rectangle([0, 0, w, 10], fill=(176, 180, 186, 255))
-    draw.rectangle([0, h - 10, w, h], fill=(176, 180, 186, 255))
+    draw.rectangle([0, 0, w, 14], fill=(176, 180, 186, 255))
+    draw.rectangle([0, h - 14, w, h], fill=(176, 180, 186, 255))
     # 36 subtle acrylic panel joint seams
     for i in range(36):
         x = int((i / 36.0) * w)
-        draw.line([(x, 10), (x, h - 10)], fill=(190, 186, 174, 255), width=1)
-    font = _load_font(28)
+        draw.line([(x, 14), (x, h - 14)], fill=(190, 186, 174, 255), width=2)
     label = "MITSUBISHI ELECTRIC MFG. CO."
+    max_slot_w = int((w / 3.0) * 0.84)
+    font_size = 36
+    font = _load_font(font_size)
+    while font_size > 12:
+        bbox = draw.textbbox((0, 0), label, font=font)
+        if (bbox[2] - bbox[0]) <= max_slot_w:
+            break
+        font_size -= 2
+        font = _load_font(font_size)
+    bbox = draw.textbbox((0, 0), label, font=font)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     for k in range(3):
         cx = int(((k + 0.5) / 3.0) * w)
-        bbox = draw.textbbox((0, 0), label, font=font)
-        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        draw.text((cx - tw // 2, (h - th) // 2 - 2), label, fill=(24, 28, 36, 255), font=font)
+        draw.text((cx - tw // 2 - bbox[0], (h - th) // 2 - bbox[1]), label, fill=(24, 28, 36, 255), font=font)
     return _img_to_png_bytes(img)
 
 
@@ -331,6 +339,7 @@ class GlbBuilder:
             return
         pos, nrm, uvs, idx = [], [], [], []
         n_pts = len(pts)
+        prev_side1 = None
         for i, p in enumerate(pts):
             if i == 0:
                 tangent = pts[1] - pts[0]
@@ -340,11 +349,21 @@ class GlbBuilder:
                 tangent = pts[i + 1] - pts[i - 1]
             tn = np.linalg.norm(tangent)
             tangent = tangent / (tn if tn > 1e-6 else 1.0)
-            up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
-            if abs(np.dot(tangent, up)) > 0.92:
-                up = np.array([1.0, 0.0, 0.0], dtype=np.float32)
-            side1 = np.cross(tangent, up)
+            if prev_side1 is None:
+                up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+                if abs(np.dot(tangent, up)) > 0.92:
+                    up = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+                side1 = np.cross(tangent, up)
+            else:
+                # Parallel transport (Bishop frame) to avoid 90/180-deg twist flips on curved strokes
+                side1 = prev_side1 - tangent * float(np.dot(prev_side1, tangent))
+                if np.linalg.norm(side1) < 1e-5:
+                    up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+                    if abs(np.dot(tangent, up)) > 0.92:
+                        up = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+                    side1 = np.cross(tangent, up)
             side1 /= np.linalg.norm(side1)
+            prev_side1 = side1
             side2 = np.cross(tangent, side1)
 
             for j in range(radial_segs + 1):
@@ -358,7 +377,7 @@ class GlbBuilder:
             for j in range(radial_segs):
                 a = i * stride + j
                 b = (i + 1) * stride + j
-                idx.extend([a, b, b + 1, a, b + 1, a + 1])
+                idx.extend([a, b + 1, b, a, a + 1, b + 1])
         self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_convex_mirror_pane(self, mat_idx, center, width, height, rot_y=0.0, bulge=0.075, segs=4):
