@@ -149,16 +149,17 @@ export function buildGinzaStreetscape(materials) {
   //       Streetlights, Traffic Signals, & Ginza Subway Station A2 Entrance
   // =========================================================================
 
-  // 4 Quadrant raised sidewalks (y = 0 .. 0.13 m, keeping roadway asphalt at y = -0.02 m)
+  // 4 Quadrant raised sidewalks (y = 0 .. 0.13 m), inset 0.28 m from roadway curbs for clean butt joints
+  const CURB_W = 0.28;
   const swQuads = [
-    // SW (San-ai corner): x in [-60, 15], z in [-60, 15]
-    { x0: -60, x1: CHUO_X0, z0: -60, z1: HARUMI_Z0 },
-    // NW (Wako corner): x in [-60, 15], z in [33, 95]
-    { x0: -60, x1: CHUO_X0, z0: HARUMI_Z1, z1: 95 },
-    // SE (Nissan/Ginza 5-chome): x in [42, 100], z in [-60, 15]
-    { x0: CHUO_X1, x1: 100, z0: -60, z1: HARUMI_Z0 },
-    // NE (Mitsukoshi corner): x in [42, 100], z in [33, 95]
-    { x0: CHUO_X1, x1: 100, z0: HARUMI_Z1, z1: 95 },
+    // SW (San-ai corner)
+    { x0: -60, x1: CHUO_X0 - CURB_W, z0: -60, z1: HARUMI_Z0 - CURB_W },
+    // NW (Wako corner)
+    { x0: -60, x1: CHUO_X0 - CURB_W, z0: HARUMI_Z1 + CURB_W, z1: 95 },
+    // SE (Nissan/Ginza 5-chome)
+    { x0: CHUO_X1 + CURB_W, x1: 100, z0: -60, z1: HARUMI_Z0 - CURB_W },
+    // NE (Mitsukoshi corner)
+    { x0: CHUO_X1 + CURB_W, x1: 100, z0: HARUMI_Z1 + CURB_W, z1: 95 },
   ];
   for (const q of swQuads) {
     const w = q.x1 - q.x0;
@@ -205,7 +206,7 @@ export function buildGinzaStreetscape(materials) {
   const stripeInst = new THREE.InstancedMesh(stripeGeo, paintMat, cwPositions.length);
   for (let i = 0; i < cwPositions.length; i++) {
     const s = cwPositions[i];
-    dummy.position.set(s.x, -0.008, s.z);
+    dummy.position.set(s.x, -0.001, s.z);
     dummy.rotation.set(0, s.rotY, 0);
     dummy.scale.set(s.sx, 1, s.sz);
     dummy.updateMatrix();
@@ -296,8 +297,8 @@ export function buildGinzaStreetscape(materials) {
   subWallR.position.set(0, 0.525, 1.12);
   const subBack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.05, 2.48), materials.rearStone);
   subBack.position.set(-2.08, 0.525, 0);
-  const subPit = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.08, 2.0), materials.darkMetal);
-  subPit.position.set(0, 0.02, 0);
+  const subPit = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.016, 2.0), materials.darkMetal);
+  subPit.position.set(0, 0.008, 0);
   // 4 stainless canopy posts + flat cantilevered 1960s subway canopy + backlit sign
   for (const [px, pz] of [[-1.9, -1.05], [-1.9, 1.05], [1.9, -1.05], [1.9, 1.05]]) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.55, 8), materials.stainless);
@@ -448,7 +449,7 @@ export function buildGinzaStreetscape(materials) {
   const wakoTower = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 11.5, 18), ctxStoneMat);
   wakoTower.position.set(11.5, 35.2, -9.5);
   const wakoDial = new THREE.Mesh(new THREE.CircleGeometry(1.75, 18), ctxWarmWinMat);
-  wakoDial.position.set(14.5, 35.8, -6.5);
+  wakoDial.position.set(14.65, 35.8, -6.35);
   wakoDial.rotation.y = Math.PI * 0.25;
   const wakoSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.28, 4.5, 8), materials.darkMetal);
   wakoSpire.position.set(11.5, 43.2, -9.5);

@@ -1142,6 +1142,8 @@ export function buildMainBuilding(materials) {
   subTransomGlass.renderOrder = 2;
   root.add(mainTransomGlass, subTransomGlass);
 
+  // 6 of 24 bays (135..225 deg) use fire-code Shinko wired glass, mating flush with the 18-bay frontGlass (-135..+135 deg)
+  // while spanning the rear service wing centered at DIM.REAR_WING_ANGLE_DEG (126.5 deg).
   const rearGlassGeo = new THREE.CylinderGeometry(
     DIM.CYL_GLASS_RADIUS,
     DIM.CYL_GLASS_RADIUS,
@@ -1206,19 +1208,22 @@ export function buildMainBuilding(materials) {
   root.add(mCoreInst, mFinInst, mGaskInst, mNoseInst);
 
   // Horizontal mid-floor transoms & sloped stainless water-drip sill flashings (水切り, F-21a)
+  const dripMat = materials.stainless.clone();
+  dripMat.side = THREE.DoubleSide;
   const transomGeo = new THREE.TorusGeometry(DIM.CYL_RADIUS + 0.02, 0.030, 6, 64);
   transomGeo.rotateX(Math.PI / 2);
   const dripRingGeo = new THREE.CylinderGeometry(
     DIM.CYL_RADIUS + 0.04,
     DIM.CYL_RADIUS + 0.115,
-    0.055,
+    0.048,
     64,
     1,
     true
   );
   // Full 360-deg transoms & drips for 2F..9F (8 floors); 1F uses entrance-cleared arcs
+  // Positioned at +0.056 above spandrel top so drip clears flashTop (+0.028) without interpenetration
   const transomInst = new THREE.InstancedMesh(transomGeo, materials.stainless, 8);
-  const dripInst = new THREE.InstancedMesh(dripRingGeo, materials.stainless, 8);
+  const dripInst = new THREE.InstancedMesh(dripRingGeo, dripMat, 8);
   for (let f = 1; f < 9; f++) {
     const yMid = DIM.FLOOR_Y[f] + (DIM.FLOOR_Y[f + 1] - DIM.FLOOR_Y[f]) * 0.52;
     dummy.position.set(0, yMid, 0);
@@ -1227,7 +1232,7 @@ export function buildMainBuilding(materials) {
     dummy.updateMatrix();
     transomInst.setMatrixAt(f - 1, dummy.matrix);
 
-    dummy.position.set(0, DIM.FLOOR_Y[f] + DIM.SPANDREL_HEIGHT + 0.015, 0);
+    dummy.position.set(0, DIM.FLOOR_Y[f] + DIM.SPANDREL_HEIGHT + 0.056, 0);
     dummy.updateMatrix();
     dripInst.setMatrixAt(f - 1, dummy.matrix);
   }
@@ -1242,10 +1247,10 @@ export function buildMainBuilding(materials) {
     { start: -Math.PI / 4, len: Math.PI / 6, segs: 8 },
   ]) {
     const drip1f = new THREE.Mesh(
-      new THREE.CylinderGeometry(DIM.CYL_RADIUS + 0.04, DIM.CYL_RADIUS + 0.115, 0.055, arc.segs, 1, true, arc.start, arc.len),
-      materials.stainless
+      new THREE.CylinderGeometry(DIM.CYL_RADIUS + 0.04, DIM.CYL_RADIUS + 0.115, 0.048, arc.segs, 1, true, arc.start, arc.len),
+      dripMat
     );
-    drip1f.position.y = DIM.FLOOR_Y[0] + DIM.SPANDREL_HEIGHT + 0.015;
+    drip1f.position.y = DIM.FLOOR_Y[0] + DIM.SPANDREL_HEIGHT + 0.056;
     const tPts = [];
     for (let s = 0; s <= arc.segs; s++) {
       const th = arc.start + (s / arc.segs) * arc.len;
@@ -1338,6 +1343,7 @@ export function buildMainBuilding(materials) {
     metalness: 0.10,
     transparent: true,
     opacity: 0.65,
+    depthWrite: false,
   });
 
   const entranceGroup = new THREE.Group();
@@ -1371,6 +1377,7 @@ export function buildMainBuilding(materials) {
     botKick.position.set(dp.x, 0.435, dp.z);
     const band = new THREE.Mesh(new THREE.BoxGeometry(dp.w - 0.04, 0.055, 0.024), safetyBandMat);
     band.position.set(dp.x, 1.18, dp.z);
+    band.renderOrder = 4;
     entranceGroup.add(gPane, topShoe, botKick, band);
   }
   const doorHandleL = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.85, 8), materials.stainless);
@@ -2280,6 +2287,7 @@ export function buildMainBuilding(materials) {
     emissive: new THREE.Color(0xffdfa0),
     emissiveIntensity: 1.35,
     roughness: 0.18,
+    side: THREE.DoubleSide,
   });
   for (const side of [-1, 1]) {
     const lampGroup = new THREE.Group();
@@ -2294,9 +2302,10 @@ export function buildMainBuilding(materials) {
     hood.rotation.x = 0.55;
     hood.rotation.z = -side * 0.18;
     const lens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), dialLampLensMat);
-    lens.position.set(0, -0.18, 0.60);
-    lens.rotation.x = Math.PI / 2 + 0.55;
-    lampGroup.add(wallMount, arm, hood, lens);
+    lens.position.set(0, -0.115, 0);
+    lens.rotation.x = Math.PI / 2;
+    hood.add(lens);
+    lampGroup.add(wallMount, arm, hood);
     rearWing.add(lampGroup);
   }
   const ricohDialWashLight = new THREE.PointLight(0xffdfb0, 14.0, 9.5, 2.0);
