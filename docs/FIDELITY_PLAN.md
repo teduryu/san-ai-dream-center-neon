@@ -84,8 +84,8 @@
 
 | ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
 | :--- | :---: | :---: | :---: | :--- | :--- |
-| `F-32` | [ ] | PR-13 | `[VERIFIED]` | `scripts/build_glb.py` | `build_glb.py` にUV出力とプロシージャルテクスチャ埋め込み（電照帯・リコー時計・光天井・石張り・網入りガラス等）を導入 |
-| `F-33` | [ ] | PR-13 | `[VERIFIED]` | `scripts/build_glb.py` | Web版（PR #6〜Phase 4）の全主要ジオメトリ（1,296管、3Dスリーダイヤ、凸面黒鏡136枚、キャノピー、コイコリン、スカイクロック針、裏手設備、1F扉、屋上トラスKブレース・ゴンドラ等）を完全同期し `--lod high|standard` を提供 |
+| `F-32` | [x] | PR-13 | `[VERIFIED]` | `scripts/build_glb.py` | `build_glb.py` にUV出力とプロシージャルテクスチャ埋め込み（電照帯・リコー時計・光天井・石張り・網入りガラス等）を導入 |
+| `F-33` | [x] | PR-13 | `[VERIFIED]` | `scripts/build_glb.py` | Web版（PR #6〜Phase 4）の全主要ジオメトリ（1,296管、3Dスリーダイヤ、凸面黒鏡136枚、キャノピー、コイコリン、スカイクロック針、裏手設備、1F扉、屋上トラスKブレース・ゴンドラ等）を完全同期し `--lod high|standard` を提供 |
 | `F-34` | [ ] | PR-14 | `[VERIFIED]` | `README.md`, `docs/SPEC.md`, `docs/FIDELITY_PLAN.md` | 全視点・時間帯でのFPS／ドローコール最終検収、`[ASSUMED]` 項目の一次資料照合、ドキュメント最終更新 |
 
 ---

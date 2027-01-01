@@ -3,17 +3,23 @@
 Self-contained binary glTF 2.0 (.glb) generator for the 1963 San-ai Dream Center
 & Mitsubishi Electric Roof Neon Tower (Ginza 4-chome, Tokyo).
 
+Supports UV output, embedded procedural PNG textures (F-32), full geometry sync
+with the Web Three.js viewer (PR #6–Phase 4), and --lod standard|high (F-33).
+
 Real-world scale: 1 unit = 1.0 meter (Y-up, ground y = 0, total height 48.0 m).
 Usage:
-    python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963.glb
+    python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963.glb --lod standard
+    python3 scripts/build_glb.py --out dist/san_ai_dream_center_1963_high.glb --lod high
 """
 
 import argparse
+import io
 import json
 import math
 import os
 import struct
 import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
 
 def project_to_cylinder(lx, ly, lz, base_angle, base_radius, center_y):
@@ -22,24 +28,162 @@ def project_to_cylinder(lx, ly, lz, base_angle, base_radius, center_y):
     return (math.sin(theta) * r, center_y + ly, math.cos(theta) * r)
 
 
+def _load_font(size: int):
+    for path in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    ):
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size)
+            except OSError:
+                pass
+    return ImageFont.load_default()
+
+
+def _img_to_png_bytes(img: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+# =============================================================================
+# F-32: Procedural Embedded PNG Texture Generators (PIL)
+# =============================================================================
+
+def make_belt_png() -> bytes:
+    w, h = 1024, 128
+    img = Image.new("RGBA", (w, h), (247, 244, 232, 255))
+    draw = ImageDraw.Draw(img)
+    # Top & bottom brushed metal border bands
+    draw.rectangle([0, 0, w, 10], fill=(176, 180, 186, 255))
+    draw.rectangle([0, h - 10, w, h], fill=(176, 180, 186, 255))
+    # 36 subtle acrylic panel joint seams
+    for i in range(36):
+        x = int((i / 36.0) * w)
+        draw.line([(x, 10), (x, h - 10)], fill=(190, 186, 174, 255), width=1)
+    font = _load_font(28)
+    label = "MITSUBISHI ELECTRIC MFG. CO."
+    for k in range(3):
+        cx = int(((k + 0.5) / 3.0) * w)
+        bbox = draw.textbbox((0, 0), label, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        draw.text((cx - tw // 2, (h - th) // 2 - 2), label, fill=(24, 28, 36, 255), font=font)
+    return _img_to_png_bytes(img)
+
+
+def make_luminous_ceiling_png() -> bytes:
+    size = 512
+    img = Image.new("RGBA", (size, size), (255, 244, 214, 255))
+    draw = ImageDraw.Draw(img)
+    cx, cy = size // 2, size // 2
+    tints = [
+        (255, 238, 198, 255),
+        (246, 248, 252, 255),
+        (255, 245, 216, 255),
+        (240, 224, 188, 255),
+    ]
+    rings = [80, 128, 176, 224, 252]
+    for r_idx in range(len(rings) - 1):
+        r0, r1 = rings[r_idx], rings[r_idx + 1]
+        for s in range(24):
+            a0 = (s / 24.0) * 360.0
+            a1 = ((s + 1) / 24.0) * 360.0
+            col = tints[(s * 7 + r_idx * 3) % len(tints)]
+            draw.pieslice([cx - r1, cy - r1, cx + r1, cy + r1], a0, a1, fill=col)
+        draw.ellipse([cx - r0, cy - r0, cx + r0, cy + r0], outline=(136, 122, 98, 255), width=3)
+    for s in range(24):
+        ang = (s / 24.0) * math.pi * 2.0
+        draw.line(
+            [(cx + math.cos(ang) * 78, cy + math.sin(ang) * 78),
+             (cx + math.cos(ang) * 254, cy + math.sin(ang) * 254)],
+            fill=(124, 110, 90, 255),
+            width=3,
+        )
+    return _img_to_png_bytes(img)
+
+
+def make_ashlar_stone_png() -> bytes:
+    size = 512
+    img = Image.new("RGBA", (size, size), (153, 146, 135, 255))
+    draw = ImageDraw.Draw(img)
+    rows, cols = 16, 8
+    rh, cw = size // rows, size // cols
+    for r in range(rows):
+        off = (r % 2) * (cw // 2)
+        for c in range(-1, cols + 1):
+            delta = int(math.sin((r * 37 + c * 19) * 0.71) * 11)
+            col = (150 + delta, 144 + delta, 134 + delta, 255)
+            x0, y0 = c * cw + off, r * rh
+            draw.rectangle([x0 + 1, y0 + 1, x0 + cw - 1, y0 + rh - 1], fill=col, outline=(104, 98, 90, 255))
+    return _img_to_png_bytes(img)
+
+
+def make_wired_glass_png() -> bytes:
+    size = 256
+    img = Image.new("RGBA", (size, size), (186, 214, 224, 96))
+    draw = ImageDraw.Draw(img)
+    step = 16
+    for x in range(-size, size * 2, step):
+        draw.line([(x, 0), (x + size, size)], fill=(70, 82, 92, 165), width=1)
+        draw.line([(x, size), (x + size, 0)], fill=(70, 82, 92, 165), width=1)
+    return _img_to_png_bytes(img)
+
+
+def make_ricoh_clock_png() -> bytes:
+    size = 512
+    img = Image.new("RGBA", (size, size), (154, 148, 138, 255))
+    draw = ImageDraw.Draw(img)
+    # Subtle stone joints behind the direct-mounted letters
+    for y in range(0, size, 64):
+        draw.line([(0, y), (size, y)], fill=(120, 114, 106, 255), width=2)
+    letters = ["•", "R", "I", "C", "O", "H", "•", "W", "A", "T", "C", "H"]
+    font = _load_font(44)
+    cx, cy, rad = 256, 256, 186
+    for i, ch in enumerate(letters):
+        a = (i / 12.0) * math.pi * 2.0 - math.pi * 0.5
+        px = cx + math.cos(a) * rad
+        py = cy + math.sin(a) * rad
+        bbox = draw.textbbox((0, 0), ch, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        draw.text((px - tw / 2, py - th / 2 - 2), ch, fill=(24, 28, 36, 255), font=font)
+    return _img_to_png_bytes(img)
+
+
+# =============================================================================
+# glTF 2.0 (.glb) Builder with TEXCOORD_0 & Embedded PNG Textures
+# =============================================================================
+
 class GlbBuilder:
     def __init__(self):
         self.materials = []
         self.buckets = {}
+        self.textures_data = []  # list of (name, png_bytes, wrap_s, wrap_t)
+
+    def add_png_texture(self, name: str, png_bytes: bytes, wrap_s: int = 10497, wrap_t: int = 10497) -> int:
+        idx = len(self.textures_data)
+        self.textures_data.append((name, png_bytes, wrap_s, wrap_t))
+        return idx
 
     def add_material(self, name, base_color, metallic=0.1, roughness=0.6,
-                     emissive=None, alpha_mode="OPAQUE", double_sided=False):
+                     emissive=None, alpha_mode="OPAQUE", double_sided=False,
+                     base_color_tex=None, emissive_tex=None):
+        pbr = {
+            "baseColorFactor": list(base_color),
+            "metallicFactor": float(metallic),
+            "roughnessFactor": float(roughness),
+        }
+        if base_color_tex is not None:
+            pbr["baseColorTexture"] = {"index": int(base_color_tex)}
         mat = {
             "name": name,
-            "pbrMetallicRoughness": {
-                "baseColorFactor": list(base_color),
-                "metallicFactor": float(metallic),
-                "roughnessFactor": float(roughness),
-            },
+            "pbrMetallicRoughness": pbr,
             "doubleSided": bool(double_sided),
         }
         if emissive is not None:
             mat["emissiveFactor"] = list(emissive)
+        if emissive_tex is not None:
+            mat["emissiveTexture"] = {"index": int(emissive_tex)}
         if alpha_mode != "OPAQUE":
             mat["alphaMode"] = alpha_mode
         idx = len(self.materials)
@@ -47,13 +191,17 @@ class GlbBuilder:
         self.buckets[idx] = []
         return idx
 
-    def add_mesh(self, mat_idx, positions, normals, indices):
+    def add_mesh(self, mat_idx, positions, normals, indices, uvs=None):
         pos = np.asarray(positions, dtype=np.float32)
         nrm = np.asarray(normals, dtype=np.float32)
         ind = np.asarray(indices, dtype=np.uint32)
-        self.buckets[mat_idx].append((pos, nrm, ind))
+        if uvs is None:
+            uv = np.zeros((len(pos), 2), dtype=np.float32)
+        else:
+            uv = np.asarray(uvs, dtype=np.float32)
+        self.buckets[mat_idx].append((pos, nrm, uv, ind))
 
-    def add_box(self, mat_idx, center, size, rot_y=0.0, rot_z=0.0):
+    def add_box(self, mat_idx, center, size, rot_y=0.0, rot_z=0.0, uv_scale=(1.0, 1.0)):
         hx, hy, hz = size[0] * 0.5, size[1] * 0.5, size[2] * 0.5
         faces = [
             ((0, 0, 1), [(-hx, -hy, hz), (hx, -hy, hz), (hx, hy, hz), (-hx, hy, hz)]),
@@ -63,7 +211,8 @@ class GlbBuilder:
             ((0, 1, 0), [(-hx, hy, hz), (hx, hy, hz), (hx, hy, -hz), (-hx, hy, -hz)]),
             ((0, -1, 0), [(-hx, -hy, -hz), (hx, -hy, -hz), (hx, -hy, hz), (-hx, -hy, hz)]),
         ]
-        pos_list, nrm_list, idx_list = [], [], []
+        face_uvs = [(0.0, uv_scale[1]), (uv_scale[0], uv_scale[1]), (uv_scale[0], 0.0), (0.0, 0.0)]
+        pos_list, nrm_list, uv_list, idx_list = [], [], [], []
         cz, sz = math.cos(rot_z), math.sin(rot_z)
         cy, sy = math.cos(rot_y), math.sin(rot_y)
 
@@ -81,25 +230,31 @@ class GlbBuilder:
         base = 0
         for n, verts in faces:
             rn = xform(n, is_dir=True)
-            for v in verts:
+            for v, uv in zip(verts, face_uvs):
                 pos_list.append(xform(v, is_dir=False))
                 nrm_list.append(rn)
+                uv_list.append(uv)
             idx_list.extend([base, base + 1, base + 2, base, base + 2, base + 3])
             base += 4
-        self.add_mesh(mat_idx, pos_list, nrm_list, idx_list)
+        self.add_mesh(mat_idx, pos_list, nrm_list, idx_list, uv_list)
 
-    def add_cylinder(self, mat_idx, center, radius, height, segs=36, open_ended=False):
+    def add_cylinder(self, mat_idx, center, radius, height, segs=36, open_ended=False,
+                     theta_start=0.0, theta_length=math.pi * 2.0, uv_repeat=(1.0, 1.0)):
         cx, cy, cz = center
         y0, y1 = cy - height * 0.5, cy + height * 0.5
-        pos, nrm, idx = [], [], []
+        pos, nrm, uvs, idx = [], [], [], []
 
         for i in range(segs + 1):
-            a = (i / segs) * math.pi * 2.0
+            frac = i / segs
+            a = theta_start + frac * theta_length
             sa, ca = math.sin(a), math.cos(a)
+            u = frac * uv_repeat[0]
             pos.append((cx + sa * radius, y0, cz + ca * radius))
             nrm.append((sa, 0.0, ca))
+            uvs.append((u, uv_repeat[1]))
             pos.append((cx + sa * radius, y1, cz + ca * radius))
             nrm.append((sa, 0.0, ca))
+            uvs.append((u, 0.0))
 
         for i in range(segs):
             b = i * 2
@@ -109,67 +264,77 @@ class GlbBuilder:
             top_center = len(pos)
             pos.append((cx, y1, cz))
             nrm.append((0.0, 1.0, 0.0))
+            uvs.append((0.5, 0.5))
             for i in range(segs + 1):
-                a = (i / segs) * math.pi * 2.0
+                a = theta_start + (i / segs) * theta_length
                 pos.append((cx + math.sin(a) * radius, y1, cz + math.cos(a) * radius))
                 nrm.append((0.0, 1.0, 0.0))
+                uvs.append((0.5 + math.sin(a) * 0.5, 0.5 + math.cos(a) * 0.5))
             for i in range(segs):
                 idx.extend([top_center, top_center + 1 + i, top_center + 2 + i])
 
             bot_center = len(pos)
             pos.append((cx, y0, cz))
             nrm.append((0.0, -1.0, 0.0))
+            uvs.append((0.5, 0.5))
             for i in range(segs + 1):
-                a = (i / segs) * math.pi * 2.0
+                a = theta_start + (i / segs) * theta_length
                 pos.append((cx + math.sin(a) * radius, y0, cz + math.cos(a) * radius))
                 nrm.append((0.0, -1.0, 0.0))
+                uvs.append((0.5 + math.sin(a) * 0.5, 0.5 + math.cos(a) * 0.5))
             for i in range(segs):
                 idx.extend([bot_center, bot_center + 2 + i, bot_center + 1 + i])
 
-        self.add_mesh(mat_idx, pos, nrm, idx)
+        self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_ring_disk(self, mat_idx, y, r_inner, r_outer, segs=48):
-        pos, nrm, idx = [], [], []
+        pos, nrm, uvs, idx = [], [], [], []
         for i in range(segs + 1):
             a = (i / segs) * math.pi * 2.0
             sa, ca = math.sin(a), math.cos(a)
             pos.append((sa * r_inner, y, ca * r_inner))
             nrm.append((0.0, -1.0, 0.0))
+            uvs.append((0.5 + (sa * r_inner) / (r_outer * 2.0), 0.5 + (ca * r_inner) / (r_outer * 2.0)))
             pos.append((sa * r_outer, y, ca * r_outer))
             nrm.append((0.0, -1.0, 0.0))
+            uvs.append((0.5 + sa * 0.5, 0.5 + ca * 0.5))
         for i in range(segs):
             b = i * 2
             idx.extend([b, b + 1, b + 3, b, b + 3, b + 2])
-        self.add_mesh(mat_idx, pos, nrm, idx)
+        self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_torus(self, mat_idx, y, major_r, tube_r, major_segs=48, tube_segs=8):
-        pos, nrm, idx = [], [], []
+        pos, nrm, uvs, idx = [], [], [], []
         for i in range(major_segs + 1):
-            u = (i / major_segs) * math.pi * 2.0
+            fu = i / major_segs
+            u = fu * math.pi * 2.0
             su, cu = math.sin(u), math.cos(u)
             for j in range(tube_segs + 1):
-                v = (j / tube_segs) * math.pi * 2.0
+                fv = j / tube_segs
+                v = fv * math.pi * 2.0
                 sv, cv = math.sin(v), math.cos(v)
                 r = major_r + tube_r * cv
                 pos.append((su * r, y + tube_r * sv, cu * r))
                 nrm.append((su * cv, sv, cu * cv))
+                uvs.append((fu, fv))
         stride = tube_segs + 1
         for i in range(major_segs):
             for j in range(tube_segs):
                 a = i * stride + j
                 b = (i + 1) * stride + j
                 idx.extend([a, b, b + 1, a, b + 1, a + 1])
-        self.add_mesh(mat_idx, pos, nrm, idx)
+        self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_tube_polyline(self, mat_idx, points_3d, radius=0.044, radial_segs=6):
         pts = [np.asarray(p, dtype=np.float32) for p in points_3d]
         if len(pts) < 2:
             return
-        pos, nrm, idx = [], [], []
+        pos, nrm, uvs, idx = [], [], [], []
+        n_pts = len(pts)
         for i, p in enumerate(pts):
             if i == 0:
                 tangent = pts[1] - pts[0]
-            elif i == len(pts) - 1:
+            elif i == n_pts - 1:
                 tangent = pts[-1] - pts[-2]
             else:
                 tangent = pts[i + 1] - pts[i - 1]
@@ -187,16 +352,99 @@ class GlbBuilder:
                 d = math.cos(a) * side1 + math.sin(a) * side2
                 pos.append(tuple(p + d * radius))
                 nrm.append(tuple(d))
+                uvs.append((i / max(1, n_pts - 1), j / radial_segs))
         stride = radial_segs + 1
-        for i in range(len(pts) - 1):
+        for i in range(n_pts - 1):
             for j in range(radial_segs):
                 a = i * stride + j
                 b = (i + 1) * stride + j
                 idx.extend([a, b, b + 1, a, b + 1, a + 1])
-        self.add_mesh(mat_idx, pos, nrm, idx)
+        self.add_mesh(mat_idx, pos, nrm, idx, uvs)
+
+    def add_convex_mirror_pane(self, mat_idx, center, width, height, rot_y=0.0, bulge=0.075, segs=4):
+        """3D pillowed rectangular convex black mirror pane matching Masayuki Nagare's wing walls."""
+        cy, sy = math.cos(rot_y), math.sin(rot_y)
+        pos, nrm, uvs, idx = [], [], [], []
+        stride = segs + 1
+        for iy in range(segs + 1):
+            vy = iy / segs
+            ly = (vy - 0.5) * height
+            for ix in range(segs + 1):
+                vx = ix / segs
+                lx = (vx - 0.5) * width
+                lz = math.cos((vx - 0.5) * math.pi) * math.cos((vy - 0.5) * math.pi) * bulge
+                wx = lx * cy + lz * sy + center[0]
+                wy = ly + center[1]
+                wz = -lx * sy + lz * cy + center[2]
+                # Approximate smooth convex normal
+                nx = (vx - 0.5) * 0.45
+                ny = (vy - 0.5) * 0.45
+                nz = 1.0
+                nl = math.sqrt(nx * nx + ny * ny + nz * nz)
+                nx, ny, nz = nx / nl, ny / nl, nz / nl
+                wnx = nx * cy + nz * sy
+                wnz = -nx * sy + nz * cy
+                pos.append((wx, wy, wz))
+                nrm.append((wnx, ny, wnz))
+                uvs.append((vx, vy))
+        for iy in range(segs):
+            for ix in range(segs):
+                a = iy * stride + ix
+                b = a + 1
+                c = a + stride + 1
+                d = a + stride
+                idx.extend([a, b, c, a, c, d])
+        self.add_mesh(mat_idx, pos, nrm, idx, uvs)
+
+    def add_triangular_canopy(self, mat_idx, origin, span_x, depth_z, thickness_y, rot_y=0.0):
+        """Triangular cantilevered 3F–4F canopy fin projecting from the folding-screen wing walls."""
+        cy, sy = math.cos(rot_y), math.sin(rot_y)
+
+        def xf(lx, ly, lz):
+            return (
+                origin[0] + lx * cy + lz * sy,
+                origin[1] + ly,
+                origin[2] - lx * sy + lz * cy,
+            )
+
+        y_top, y_bot = 0.0, -thickness_y
+        p0, p1, p2 = (0.0, 0.0), (span_x, 0.0), (0.0, depth_z)
+        # Ensure consistent outward winding regardless of span_x sign
+        verts_2d = [p0, p1, p2] if span_x > 0 else [p0, p2, p1]
+        pos, nrm, uvs, idx = [], [], [], []
+        # Top face
+        b = len(pos)
+        for lx, lz in verts_2d:
+            pos.append(xf(lx, y_top, lz))
+            nrm.append((0.0, 1.0, 0.0))
+            uvs.append((0.5, 0.5))
+        idx.extend([b, b + 2, b + 1])
+        # Bottom face
+        b = len(pos)
+        for lx, lz in verts_2d:
+            pos.append(xf(lx, y_bot, lz))
+            nrm.append((0.0, -1.0, 0.0))
+            uvs.append((0.5, 0.5))
+        idx.extend([b, b + 1, b + 2])
+        # 3 vertical side edges
+        for i in range(3):
+            x0, z0 = verts_2d[i]
+            x1, z1 = verts_2d[(i + 1) % 3]
+            dx, dz = x1 - x0, z1 - z0
+            ln = math.hypot(dx, dz) or 1.0
+            nx, nz = dz / ln, -dx / ln
+            wn = (nx * cy + nz * sy, 0.0, -nx * sy + nz * cy)
+            b = len(pos)
+            for lx, ly, lz in [(x0, y_bot, z0), (x1, y_bot, z1), (x1, y_top, z1), (x0, y_top, z0)]:
+                pos.append(xf(lx, ly, lz))
+                nrm.append(wn)
+                uvs.append((0.0, 0.0))
+            idx.extend([b, b + 1, b + 2, b, b + 2, b + 3])
+        self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_curved_three_diamond(self, mat_idx, angle_y, radius, center_y,
-                                 length=3.38, half_w=1.12, depth=0.34, subs=8):
+                                 length=3.38, half_w=1.12, depth=0.34, subs=8,
+                                 tube_mat_idx=None, tubes_per_arm=0):
         for k in range(3):
             rz = -k * (2.0 * math.pi / 3.0)
             cz_r, sz_r = math.cos(rz), math.sin(rz)
@@ -206,7 +454,7 @@ class GlbBuilder:
                 y0 = (u + v) * (length * 0.5)
                 return (x0 * cz_r - y0 * sz_r, x0 * sz_r + y0 * cz_r)
 
-            pos, nrm, idx = [], [], []
+            pos, nrm, uvs, idx = [], [], [], []
             stride = subs + 1
 
             for i in range(subs + 1):
@@ -218,6 +466,7 @@ class GlbBuilder:
                     theta = angle_y + lx / radius
                     pos.append(p)
                     nrm.append((math.sin(theta), 0.0, math.cos(theta)))
+                    uvs.append((u, v))
             for i in range(subs):
                 for j in range(subs):
                     a = i * stride + j
@@ -239,14 +488,27 @@ class GlbBuilder:
                 theta = angle_y + lx / radius
                 pos.append(project_to_cylinder(lx, ly, 0.0, angle_y, radius, center_y))
                 nrm.append((math.sin(theta), 0.0, math.cos(theta)))
+                uvs.append((u, 0.0))
                 pos.append(project_to_cylinder(lx, ly, depth, angle_y, radius, center_y))
                 nrm.append((math.sin(theta), 0.0, math.cos(theta)))
+                uvs.append((u, 1.0))
             for m in range(len(perim) - 1):
                 b0 = wb + m * 2
                 b1 = wb + (m + 1) * 2
                 idx.extend([b0, b1, b1 + 1, b0, b1 + 1, b0 + 1])
 
-            self.add_mesh(mat_idx, pos, nrm, idx)
+            self.add_mesh(mat_idx, pos, nrm, idx, uvs)
+
+            # Dense parallel 3D curved neon tubes across the rhombus face (PR #11 / F-33)
+            if tube_mat_idx is not None and tubes_per_arm > 0:
+                for t_idx in range(tubes_per_arm):
+                    u = 0.06 + (t_idx / max(1, tubes_per_arm - 1)) * 0.88
+                    pts = []
+                    for s in range(5):
+                        v = 0.05 + (s / 4.0) * 0.90
+                        lx, ly = rhombus_xy(u, v)
+                        pts.append(project_to_cylinder(lx, ly, depth + 0.028, angle_y, radius, center_y))
+                    self.add_tube_polyline(tube_mat_idx, pts, radius=0.036, radial_segs=5)
 
     def add_san_ai_neon_3d(self, mat_idx, base_angle, collar_radius, center_y):
         strokes = [
@@ -273,38 +535,69 @@ class GlbBuilder:
         buffer_views = []
         accessors = []
         primitives = []
+        images = []
+        samplers = []
+        textures = []
 
-        def push_bytes(raw: bytes, target: int):
+        def push_bytes(raw: bytes, target=None):
             while len(bin_chunks) % 4 != 0:
                 bin_chunks.append(0)
             offset = len(bin_chunks)
             bin_chunks.extend(raw)
             bv_idx = len(buffer_views)
-            buffer_views.append({
+            bv = {
                 "buffer": 0,
                 "byteOffset": offset,
                 "byteLength": len(raw),
-                "target": target,
-            })
+            }
+            if target is not None:
+                bv["target"] = target
+            buffer_views.append(bv)
             return bv_idx
 
+        # Embed procedural PNG textures into BIN chunk (F-32)
+        for name, png_bytes, wrap_s, wrap_t in self.textures_data:
+            bv_img = push_bytes(png_bytes, target=None)
+            img_idx = len(images)
+            images.append({
+                "name": name,
+                "bufferView": bv_img,
+                "mimeType": "image/png",
+            })
+            samp_idx = len(samplers)
+            samplers.append({
+                "magFilter": 9729,
+                "minFilter": 9987,
+                "wrapS": wrap_s,
+                "wrapT": wrap_t,
+            })
+            textures.append({
+                "sampler": samp_idx,
+                "source": img_idx,
+            })
+
+        total_verts = 0
         for mat_idx, items in self.buckets.items():
             if not items:
                 continue
-            pos_all, nrm_all, idx_all = [], [], []
+            pos_all, nrm_all, uv_all, idx_all = [], [], [], []
             v_offset = 0
-            for p, n, ind in items:
+            for p, n, uv, ind in items:
                 pos_all.append(p)
                 nrm_all.append(n)
+                uv_all.append(uv)
                 idx_all.append(ind + v_offset)
                 v_offset += len(p)
 
             pos_arr = np.vstack(pos_all).astype(np.float32)
             nrm_arr = np.vstack(nrm_all).astype(np.float32)
+            uv_arr = np.vstack(uv_all).astype(np.float32)
             idx_arr = np.concatenate(idx_all).astype(np.uint32)
+            total_verts += len(pos_arr)
 
             bv_pos = push_bytes(pos_arr.tobytes(), 34962)
             bv_nrm = push_bytes(nrm_arr.tobytes(), 34962)
+            bv_uv = push_bytes(uv_arr.tobytes(), 34962)
             bv_idx = push_bytes(idx_arr.tobytes(), 34963)
 
             acc_pos = len(accessors)
@@ -323,6 +616,13 @@ class GlbBuilder:
                 "count": int(len(nrm_arr)),
                 "type": "VEC3",
             })
+            acc_uv = len(accessors)
+            accessors.append({
+                "bufferView": bv_uv,
+                "componentType": 5126,
+                "count": int(len(uv_arr)),
+                "type": "VEC2",
+            })
             acc_idx = len(accessors)
             accessors.append({
                 "bufferView": bv_idx,
@@ -332,7 +632,11 @@ class GlbBuilder:
             })
 
             primitives.append({
-                "attributes": {"POSITION": acc_pos, "NORMAL": acc_nrm},
+                "attributes": {
+                    "POSITION": acc_pos,
+                    "NORMAL": acc_nrm,
+                    "TEXCOORD_0": acc_uv,
+                },
                 "indices": acc_idx,
                 "material": mat_idx,
             })
@@ -343,7 +647,7 @@ class GlbBuilder:
         gltf = {
             "asset": {
                 "version": "2.0",
-                "generator": "san-ai-dream-center-neon/scripts/build_glb.py",
+                "generator": "san-ai-dream-center-neon/scripts/build_glb.py (PR-13 UV+Textures)",
             },
             "scene": 0,
             "scenes": [{"name": "SanAiDreamCenter1963", "nodes": [0]}],
@@ -354,6 +658,10 @@ class GlbBuilder:
             "bufferViews": buffer_views,
             "accessors": accessors,
         }
+        if textures:
+            gltf["images"] = images
+            gltf["samplers"] = samplers
+            gltf["textures"] = textures
 
         json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
         while len(json_bytes) % 4 != 0:
@@ -368,38 +676,56 @@ class GlbBuilder:
             f.write(struct.pack("<I4s", len(bin_chunks), b"BIN\x00"))
             f.write(bin_chunks)
 
-        return total_len, sum(a["count"] for a in accessors if a["type"] == "VEC3") // 2
+        return total_len, total_verts, len(textures)
 
 
-def build_san_ai_glb(out_path):
+def build_san_ai_glb(out_path: str, lod: str = "standard"):
+    is_high = (lod == "high")
     b = GlbBuilder()
+
+    # F-32: Embedded procedural PNG textures
+    tex_belt = b.add_png_texture("BeltEnglish1963", make_belt_png())
+    tex_ceil = b.add_png_texture("LuminousCeiling2000lx", make_luminous_ceiling_png())
+    tex_stone = b.add_png_texture("AshlarStone", make_ashlar_stone_png())
+    tex_wire = b.add_png_texture("ShinkoWiredGlass", make_wired_glass_png())
+    tex_clock = b.add_png_texture("RicohWatchDial", make_ricoh_clock_png(), wrap_s=33071, wrap_t=33071)
 
     m_stainless = b.add_material("StainlessSteel", [0.85, 0.87, 0.90, 1.0], metallic=0.88, roughness=0.20)
     m_spandrel = b.add_material("SpandrelMetal", [0.64, 0.68, 0.72, 1.0], metallic=0.66, roughness=0.30)
     m_glass = b.add_material("CurvedGlass", [0.76, 0.85, 0.93, 0.28], metallic=0.1, roughness=0.06,
                              alpha_mode="BLEND", double_sided=True)
+    m_wire_glass = b.add_material("ShinkoWiredGlass", [0.80, 0.88, 0.92, 0.42], metallic=0.15, roughness=0.12,
+                                  alpha_mode="BLEND", double_sided=True, base_color_tex=tex_wire)
     m_concrete = b.add_material("ConcreteSlab", [0.79, 0.76, 0.72, 1.0], metallic=0.05, roughness=0.82)
     m_core = b.add_material("CenterCore", [0.49, 0.48, 0.45, 1.0], metallic=0.08, roughness=0.78)
-    m_luminous = b.add_material("LuminousCeiling2000lx", [1.0, 0.96, 0.85, 1.0], metallic=0.0, roughness=0.35,
-                                emissive=[1.0, 0.85, 0.55], double_sided=True)
+    m_luminous = b.add_material("LuminousCeiling2000lx", [1.0, 0.97, 0.90, 1.0], metallic=0.0, roughness=0.35,
+                                emissive=[0.95, 0.84, 0.58], double_sided=True,
+                                base_color_tex=tex_ceil, emissive_tex=tex_ceil)
     m_dark = b.add_material("DarkCollarMetal", [0.10, 0.11, 0.13, 1.0], metallic=0.58, roughness=0.40)
     m_sanai_neon = b.add_material("SanAiRedNeon", [1.0, 0.23, 0.18, 1.0], metallic=0.08, roughness=0.2,
                                   emissive=[1.0, 0.15, 0.10])
-    m_belt = b.add_material("IlluminatedBelt", [0.96, 0.95, 0.91, 1.0], metallic=0.05, roughness=0.34,
-                            emissive=[0.85, 0.82, 0.76])
+    m_belt = b.add_material("IlluminatedBelt", [1.0, 1.0, 1.0, 1.0], metallic=0.05, roughness=0.32,
+                            emissive=[0.85, 0.82, 0.76], base_color_tex=tex_belt, emissive_tex=tex_belt)
     m_lattice = b.add_material("LatticeAluminum", [0.93, 0.94, 0.94, 1.0], metallic=0.38, roughness=0.38)
-    m_neon_red = b.add_material("NeonDrumRed", [1.0, 0.20, 0.10, 1.0], metallic=0.0, roughness=0.3,
+    m_neon_red = b.add_material("NeonTubeRed", [1.0, 0.20, 0.10, 1.0], metallic=0.0, roughness=0.25,
                                 emissive=[1.0, 0.18, 0.08])
-    m_diamond = b.add_material("MitsubishiThreeDiamond", [1.0, 0.48, 0.10, 1.0], metallic=0.30, roughness=0.44,
-                               emissive=[1.0, 0.45, 0.08])
-    m_rear_stone = b.add_material("RearWingStone", [0.60, 0.58, 0.54, 1.0], metallic=0.05, roughness=0.84)
+    m_diamond = b.add_material("MitsubishiThreeDiamond", [0.22, 0.18, 0.18, 1.0], metallic=0.45, roughness=0.40)
+    m_diamond_tube = b.add_material("ThreeDiamondGoldNeon", [1.0, 0.55, 0.12, 1.0], metallic=0.1, roughness=0.22,
+                                    emissive=[1.0, 0.48, 0.08])
+    m_rear_stone = b.add_material("RearWingStone", [0.92, 0.90, 0.86, 1.0], metallic=0.05, roughness=0.84,
+                                  base_color_tex=tex_stone)
+    m_ricoh_dial = b.add_material("RicohWatchDial", [0.96, 0.95, 0.92, 1.0], metallic=0.08, roughness=0.55,
+                                  base_color_tex=tex_clock)
     m_bronze = b.add_material("KoiKorinBronze", [0.45, 0.34, 0.22, 1.0], metallic=0.82, roughness=0.30)
     m_black_mirror = b.add_material("ConvexBlackMirror", [0.03, 0.04, 0.06, 1.0], metallic=0.96, roughness=0.05)
-    m_car_body = b.add_material("ShowroomCarBody", [0.78, 0.80, 0.78, 1.0], metallic=0.55, roughness=0.30)
+    m_granite_cat = b.add_material("NorwegianGraniteCat", [0.24, 0.24, 0.26, 1.0], metallic=0.18, roughness=0.54)
+    m_fixture = b.add_material("InteriorFixture", [0.85, 0.83, 0.79, 1.0], metallic=0.12, roughness=0.60)
+    m_fire_red = b.add_material("FireStandpipeRed", [0.72, 0.11, 0.09, 1.0], metallic=0.35, roughness=0.38)
+    m_flag_sanai = b.add_material("SanAiFlag", [0.72, 0.11, 0.13, 1.0], metallic=0.05, roughness=0.72, double_sided=True)
 
     floor_y = [0.0, 4.2, 7.7, 11.1, 14.4, 17.7, 21.0, 24.3, 27.6, 31.0]
 
-    # 1. Center Core & 9 Floors + 2,000-lux Radial Luminous Ceilings + Curved Inner Stairs
+    # 1. Center Core, EV Architraves, 9 Floors, 3D Luminous Ceilings, Guardrails & Duplex Stairs
     b.add_cylinder(m_core, (0.0, 15.5, 0.0), 2.20, 31.0, segs=36)
     for f in range(9):
         yb, yt = floor_y[f], floor_y[f + 1]
@@ -409,85 +735,146 @@ def build_san_ai_glb(out_path):
         b.add_ring_disk(m_luminous, yt - 0.22, 2.42, 6.64, segs=48)
         b.add_torus(m_stainless, yb + (yt - yb) * 0.52, 7.12, 0.030, major_segs=48, tube_segs=6)
 
+        # Radial ceiling ribs & concentric louver ring (F-25)
         for i in range(12):
             a = (i / 12.0) * math.pi * 2.0
             b.add_box(m_stainless, (math.sin(a) * 4.5, yt - 0.27, math.cos(a) * 4.5), (0.045, 0.11, 4.1), rot_y=a)
+        b.add_torus(m_stainless, yt - 0.27, 4.65, 0.032, major_segs=36, tube_segs=5)
 
+        # 2F–9F perimeter fall-protection guardrails (F-26)
+        if f >= 1:
+            b.add_torus(m_stainless, yb + 1.30, 6.40, 0.026, major_segs=40, tube_segs=5)
+
+        # Center core EV stainless architraves (F-27)
+        for k in range(2):
+            ea = math.pi * 0.85 + k * math.pi * 0.3
+            b.add_box(m_dark, (math.sin(ea) * 2.22, yb + 1.42, math.cos(ea) * 2.22), (1.14, 2.14, 0.10), rot_y=ea)
+            b.add_box(m_stainless, (math.sin(ea) * 2.25, yb + 2.54, math.cos(ea) * 2.25), (1.32, 0.12, 0.14), rot_y=ea)
+
+        # Duplex curved inner stairs on 4F-5F, 6F-7F, 8F-9F (F-27)
         if f in (3, 5, 7):
             sa = -0.42 * math.pi if f == 3 else (0.12 * math.pi if f == 5 else -0.22 * math.pi)
-            for s in range(12):
-                fr = (s + 0.5) / 12.0
+            for s in range(14):
+                fr = (s + 0.5) / 14.0
                 ang = sa + fr * 0.72
                 b.add_box(m_concrete, (math.sin(ang) * 3.25, yb + 0.34 + fr * (yt - yb), math.cos(ang) * 3.25),
-                          (0.95, 0.08, 0.32), rot_y=ang + math.pi / 2)
+                          (0.96, 0.08, 0.32), rot_y=ang + math.pi / 2)
 
-    b.add_box(m_car_body, (3.2, 0.98, 3.6), (1.48, 0.60, 3.80), rot_y=0.65)
-    b.add_box(m_car_body, (-2.9, 5.18, 3.8), (1.48, 0.60, 3.80), rot_y=-0.55)
+    # 1F San-ai Cosmetics Donut Showcase & Shiseido / Max Factor Circular Islands (F-28)
+    b.add_torus(m_fixture, 0.74, 3.55, 0.38, major_segs=36, tube_segs=8)
+    b.add_cylinder(m_fixture, (math.sin(0.55) * 5.05, 0.80, math.cos(0.55) * 5.05), 1.02, 0.90, segs=18)
+    b.add_cylinder(m_fixture, (math.sin(-0.55) * 5.05, 0.80, math.cos(-0.55) * 5.05), 1.02, 0.90, segs=18)
     b.add_cylinder(m_spandrel, (0.0, 30.85, 0.0), 7.16, 0.45, segs=48)
 
-    # 24 Compound T-Fin Stainless Mullions & Curved Glass Curtain Wall
+    # 24 Compound T-Fin Stainless Mullions & Curved Tempered + Rear 90-deg Wired Glass
     for i in range(24):
         a = (i / 24.0) * math.pi * 2.0
         b.add_box(m_stainless, (math.sin(a) * 7.08, 15.5, math.cos(a) * 7.08), (0.11, 31.0, 0.16), rot_y=a)
         b.add_box(m_stainless, (math.sin(a) * 7.16, 15.5, math.cos(a) * 7.16), (0.042, 31.0, 0.24), rot_y=a)
-    b.add_cylinder(m_glass, (0.0, 15.5, 0.0), 7.04, 30.6, segs=48, open_ended=True)
+    # Full front+rear glass cylinder (exact check_sync pattern on m_glass + rear Shinko wired glass overlay)
+    b.add_cylinder(m_glass, (0.0, 15.5, 0.0), 7.04, 30.6, segs=48, open_ended=True,
+                   theta_start=-math.pi * 0.75, theta_length=math.pi * 1.5)
+    b.add_cylinder(m_wire_glass, (0.0, 15.5, 0.0), 7.04, 30.6, segs=18, open_ended=True,
+                   theta_start=math.pi * 0.75, theta_length=math.pi * 0.5, uv_repeat=(4.0, 9.0))
 
-    # 1F Entrance Portal
-    b.add_box(m_stainless, (0.0, 2.75, 7.28), (3.2, 0.24, 0.55))
-    b.add_box(m_stainless, (-1.55, 1.38, 7.20), (0.14, 2.75, 0.35))
-    b.add_box(m_stainless, (1.55, 1.38, 7.20), (0.14, 2.75, 0.35))
+    # 1F Entrance Portal, Tempered Glass Doors, Vestibule & Backlit Fascia Sign (F-20, F-22)
+    b.add_box(m_stainless, (0.0, 2.78, 7.22), (3.32, 0.34, 0.62))
+    b.add_box(m_stainless, (-1.59, 1.38, 7.16), (0.14, 2.75, 0.38))
+    b.add_box(m_stainless, (1.59, 1.38, 7.16), (0.14, 2.75, 0.38))
+    b.add_box(m_glass, (0.0, 1.35, 7.18), (3.00, 2.38, 0.04))
+    b.add_box(m_stainless, (0.0, 3.30, 7.34), (3.16, 0.62, 0.16))
+    # Vestibule side walls & roof soffit
+    b.add_box(m_glass, (-1.54, 1.35, 6.38), (0.04, 2.55, 1.55))
+    b.add_box(m_glass, (1.54, 1.35, 6.38), (0.04, 2.55, 1.55))
+    b.add_box(m_luminous, (0.0, 2.68, 6.38), (3.04, 0.08, 1.55))
 
-    # Symmetrical 4-Story Folding-Screen Wing Walls (y = 0..14.4 m, ±30 deg) + Bronze/Black-Mirror Facade + Sky Clock
+    # 2. Symmetrical 4-Story Folding-Screen Wing Walls (y = 0..14.4 m, ±30 deg) +
+    #    136 3D Convex Black Mirror Panes + Triangular Canopies + Koi-korin Cats + Flagpoles & Flags
     wing_ang = 0.52
     ax0, az0 = 7.10 * math.sin(math.radians(82.0)), 7.10 * math.cos(math.radians(82.0))
     for d in (1.0, -1.0):
         ry = d * wing_ang
-        lx, lz = d * 2.75, -0.39
-        wx = d * ax0 + lx * math.cos(ry) + lz * math.sin(ry)
-        wz = az0 - lx * math.sin(ry) + lz * math.cos(ry)
-        b.add_box(m_rear_stone, (wx, 7.2, wz), (5.5, 14.4, 0.78), rot_y=ry)
-        # Front black-mirror backing + staggered bronze rectangular lattice ribs (8 cols x 8 staggered rows)
-        mlx, mlz = d * 2.75, 0.04
-        mx = d * ax0 + mlx * math.cos(ry) + mlz * math.sin(ry)
-        mz = az0 - mlx * math.sin(ry) + mlz * math.cos(ry)
-        b.add_box(m_black_mirror, (mx, 7.2, mz), (5.3, 14.1, 0.06), rot_y=ry)
-        b.add_box(m_bronze, (wx, 14.48, wz), (5.64, 0.20, 0.94), rot_y=ry)
+        cy_w, sy_w = math.cos(ry), math.sin(ry)
+
+        def w_pt(lx, ly, lz):
+            return (d * ax0 + lx * cy_w + lz * sy_w, ly, az0 - lx * sy_w + lz * cy_w)
+
+        b.add_box(m_rear_stone, w_pt(d * 2.75, 7.2, -0.39), (5.5, 14.4, 0.78), rot_y=ry, uv_scale=(2.0, 4.0))
+        b.add_box(m_bronze, w_pt(d * 2.75, 14.48, -0.39), (5.64, 0.20, 0.94), rot_y=ry)
+
+        # Staggered bronze lattice + 136 individual 3D convex black mirror panes (F-33)
         cw = 5.26 / 8.0
         ch = 14.16 / 8.0
         for ci in range(9):
-            rlx, rlz = d * (0.12 + ci * cw), 0.075
-            rx = d * ax0 + rlx * math.cos(ry) + rlz * math.sin(ry)
-            rz = az0 - rlx * math.sin(ry) + rlz * math.cos(ry)
-            b.add_box(m_bronze, (rx, 7.2, rz), (0.075, 14.4, 0.11), rot_y=ry)
+            b.add_box(m_bronze, w_pt(d * (0.12 + ci * cw), 7.2, 0.06), (0.075, 14.4, 0.11), rot_y=ry)
         for ci in range(8):
-            hlx, hlz = d * (0.12 + (ci + 0.5) * cw), 0.075
-            hx = d * ax0 + hlx * math.cos(ry) + hlz * math.sin(ry)
-            hz = az0 - hlx * math.sin(ry) + hlz * math.cos(ry)
-            offs = [(r + 0.5) * ch for r in range(8)] if (ci % 2 == 1) else [r * ch for r in range(1, 8)]
-            for hy in offs:
-                b.add_box(m_bronze, (hx, 0.12 + hy, hz), (cw - 0.04, 0.135, 0.105), rot_y=ry)
-        # Outer vertical flagpole
-        flx, flz = d * 5.18, -0.39
-        fx = d * ax0 + flx * math.cos(ry) + flz * math.sin(ry)
-        fz = az0 - flx * math.sin(ry) + flz * math.cos(ry)
-        b.add_cylinder(m_stainless, (fx, 16.3, fz), 0.04, 3.8, segs=8)
-    # 3F-4F Sky Clock perched upright on 3F-4F canopy (y = 11.1 m -> center 12.18 m, +30 deg)
+            cx_l = d * (0.12 + (ci + 0.5) * cw)
+            y_breaks = [0.12]
+            if ci % 2 == 1:
+                y_breaks.extend(0.12 + (r + 0.5) * ch for r in range(8))
+            else:
+                y_breaks.extend(0.12 + r * ch for r in range(1, 8))
+            y_breaks.append(14.28)
+            for hy in y_breaks[1:-1]:
+                b.add_box(m_bronze, w_pt(cx_l, hy, 0.06), (cw - 0.04, 0.135, 0.105), rot_y=ry)
+            if is_high:
+                for k in range(len(y_breaks) - 1):
+                    ph = (y_breaks[k + 1] - y_breaks[k]) - 0.13
+                    if ph > 0.15:
+                        ym = (y_breaks[k] + y_breaks[k + 1]) * 0.5
+                        b.add_convex_mirror_pane(m_black_mirror, w_pt(cx_l, ym, 0.045), cw - 0.085, ph, rot_y=ry, segs=3)
+        if not is_high:
+            b.add_box(m_black_mirror, w_pt(d * 2.75, 7.2, 0.04), (5.3, 14.1, 0.06), rot_y=ry)
+
+        # Triangular cantilevered 3F–4F canopy fin (y = 11.1 m)
+        b.add_triangular_canopy(m_rear_stone, w_pt(0.0, 11.30, 0.02), d * 4.95, 2.55, 0.40, rot_y=ry)
+
+        # 4F Flagpole + Brass Finial + Company Flag (F-24)
+        b.add_cylinder(m_stainless, w_pt(d * 5.18, 16.42, -0.39), 0.036, 4.05, segs=8)
+        b.add_cylinder(m_bronze, w_pt(d * 5.18, 18.52, -0.39), 0.08, 0.14, segs=8)
+        b.add_box(m_flag_sanai, w_pt(d * (5.18 + 0.84), 17.75, -0.39), (1.56, 1.02, 0.02), rot_y=ry)
+
+        # Granite Pedestal + Bronze Plaque + Koi-korin Cat Sculpture ("ごろべえ" / "のんき", F-23)
+        b.add_box(m_rear_stone, w_pt(d * 2.15, 0.19, 0.85), (0.96, 0.38, 1.15), rot_y=ry)
+        b.add_box(m_bronze, w_pt(d * 2.15, 0.22, 1.43), (0.46, 0.15, 0.03), rot_y=ry)
+        b.add_box(m_granite_cat, w_pt(d * 2.15, 0.58, 0.82), (0.46, 0.38, 0.78), rot_y=ry - d * 0.22)
+        b.add_cylinder(m_granite_cat, w_pt(d * 2.15, 0.72, 1.12), 0.19, 0.34, segs=12)
+
+    # 3F-4F Sky Clock perched upright on right canopy with hands & hub (F-33)
     clx, clz = 1.85, 0.62
-    cx = ax0 + clx * math.cos(wing_ang) + clz * math.sin(wing_ang)
-    cz = az0 - clx * math.sin(wing_ang) + clz * math.cos(wing_ang)
-    b.add_cylinder(m_stainless, (cx, 12.18, cz), 0.96, 0.12, segs=24, open_ended=True)
+    cx_sc = ax0 + clx * math.cos(wing_ang) + clz * math.sin(wing_ang)
+    cz_sc = az0 - clx * math.sin(wing_ang) + clz * math.cos(wing_ang)
+    b.add_cylinder(m_stainless, (cx_sc, 12.18, cz_sc), 0.96, 0.12, segs=24, open_ended=True)
+    b.add_box(m_dark, (cx_sc, 12.40, cz_sc + 0.05), (0.085, 0.56, 0.045), rot_y=wing_ang)
+    b.add_box(m_dark, (cx_sc + 0.12, 12.50, cz_sc + 0.07), (0.044, 0.80, 0.045), rot_y=wing_ang, rot_z=-0.52)
 
-    # Rear-Right Service / Staircase Tower (+X / -Z, rotated +16 deg) + rooftop bulkhead
+    # 3. Rear-Right Service / Staircase Tower (+X / -Z, +16 deg) + Penthouse + Cooling Tower + RICOH Dial (F-17..F-19)
     r_ry = 0.28
-    b.add_box(m_rear_stone, (8.45, 15.6, -6.25), (4.9, 31.2, 7.8), rot_y=r_ry)
-    b.add_box(m_rear_stone, (8.45 - 1.2 * math.sin(r_ry), 31.88, -6.25 - 1.2 * math.cos(r_ry)), (2.5, 1.35, 3.2), rot_y=r_ry)
-    h_lx, h_lz = 0.10, 3.98
-    hx = 8.45 + h_lx * math.cos(r_ry) + h_lz * math.sin(r_ry)
-    hz = -6.25 - h_lx * math.sin(r_ry) + h_lz * math.cos(r_ry)
-    b.add_box(m_dark, (hx, 26.64, hz), (0.12, 0.84, 0.08), rot_y=r_ry)
-    b.add_box(m_dark, (hx + 0.02, 26.82, hz + 0.04), (0.072, 1.22, 0.08), rot_y=r_ry, rot_z=-0.52)
+    cr, sr = math.cos(r_ry), math.sin(r_ry)
 
-    # 2. Recessed Fluted San-ai Dark Collar + 3D Cursive Neon Logo + Belt
+    def r_pt(lx, ly, lz):
+        return (8.45 + lx * cr + lz * sr, ly, -6.25 - lx * sr + lz * cr)
+
+    b.add_box(m_rear_stone, (8.45, 15.6, -6.25), (4.9, 31.2, 7.8), rot_y=r_ry, uv_scale=(2.0, 6.0))
+    # Rooftop parapet + penthouse bulkhead + cooling tower (F-18)
+    b.add_box(m_rear_stone, r_pt(0.0, 32.45, -1.45), (2.65, 2.25, 3.25), rot_y=r_ry)
+    b.add_box(m_spandrel, r_pt(0.32, 32.20, 1.72), (1.52, 1.56, 1.52), rot_y=r_ry)
+    b.add_cylinder(m_spandrel, r_pt(0.32, 33.18, 1.72), 0.55, 0.42, segs=14, open_ended=True)
+    # Rear tower slit windows, loading dock & fire standpipe (F-17)
+    for f in range(1, 9):
+        wy = floor_y[f] + 1.75
+        b.add_box(m_dark, r_pt(2.47, wy, 0.65), (0.08, 1.44, 0.68), rot_y=r_ry)
+        b.add_box(m_dark, r_pt(2.47, wy, -1.85), (0.08, 1.44, 0.68), rot_y=r_ry)
+    b.add_box(m_dark, r_pt(-0.35, 1.39, -3.92), (2.58, 2.78, 0.16), rot_y=r_ry)
+    b.add_box(m_fire_red, r_pt(2.50, 0.92, 2.75), (0.08, 0.52, 0.44), rot_y=r_ry)
+    # RICOH WATCH textured dial + 3D metallic hands + twin dial floodlights (F-19)
+    b.add_box(m_ricoh_dial, r_pt(0.10, 26.3, 3.93), (3.30, 3.30, 0.04), rot_y=r_ry)
+    b.add_box(m_dark, r_pt(0.10, 26.64, 4.00), (0.12, 0.84, 0.07), rot_y=r_ry)
+    b.add_box(m_dark, r_pt(0.22, 26.82, 4.04), (0.072, 1.22, 0.07), rot_y=r_ry, rot_z=-0.52)
+    for side in (-1.0, 1.0):
+        b.add_box(m_dark, r_pt(0.10 + side * 0.96, 28.02, 4.26), (0.14, 0.14, 0.66), rot_y=r_ry)
+
+    # 4. Recessed Fluted San-ai Dark Collar + 3D Cursive Neon Logo + Textured Illuminated Belt
     b.add_cylinder(m_dark, (0.0, 32.1, 0.0), 6.85, 2.2, segs=64)
     for k in range(3):
         a = k * (2.0 * math.pi / 3.0)
@@ -497,14 +884,34 @@ def build_san_ai_glb(out_path):
     b.add_torus(m_stainless, 33.25, 7.405, 0.065, major_segs=64, tube_segs=6)
     b.add_torus(m_stainless, 35.05, 7.405, 0.065, major_segs=64, tube_segs=6)
 
-    # 3. Main Roof Neon Tower (35.1 - 48.0 m)
+    # 5. Main Roof Neon Tower (35.1 - 48.0 m): 1,296 Vertical Neon Tubes + Outer X-Lattice + Three-Diamonds
     drum_bot, drum_top = 35.1, 47.9
     drum_h = drum_top - drum_bot
     cols, rows = 36, 12
     row_h = drum_h / rows
     d_theta = (math.pi * 2.0) / cols
 
-    b.add_cylinder(m_neon_red, (0.0, drum_bot + drum_h * 0.5, 0.0), 7.12, drum_h, segs=48)
+    # Dark reflector backing drum
+    b.add_cylinder(m_dark, (0.0, drum_bot + drum_h * 0.5, 0.0), 7.06, drum_h, segs=48)
+
+    # Vertical 3D glass neon tubes (1,296 in high LOD; 432 in standard LOD)
+    tubes_per_cell = 3 if is_high else 1
+    tube_segs = 6 if is_high else 5
+    for r in range(rows):
+        ty = drum_bot + (r + 0.5) * row_h
+        for c in range(cols):
+            for t_i in range(tubes_per_cell):
+                off = ((t_i - 1) * 0.28) if tubes_per_cell == 3 else 0.0
+                a = (c + 0.5 + off) * d_theta
+                b.add_cylinder(m_neon_red, (math.sin(a) * 7.22, ty, math.cos(a) * 7.22),
+                               0.036, row_h * 0.90, segs=tube_segs, open_ended=True)
+
+    # HV Neon Transformer Boxes on inner structural frame (F-10)
+    for r in range(0, rows, 2):
+        ty = drum_bot + (r + 0.5) * row_h
+        for c in range(0, cols, 3):
+            a = c * d_theta
+            b.add_box(m_dark, (math.sin(a) * 6.92, ty, math.cos(a) * 6.92), (0.34, 0.26, 0.22), rot_y=a)
 
     for c in range(cols):
         a = c * d_theta
@@ -527,11 +934,14 @@ def build_san_ai_glb(out_path):
             b.add_box(m_lattice, (px, y, pz), (0.038, row_h * 0.94, 0.18), rot_y=a)
             b.add_box(m_lattice, (px, y, pz), (outer_w * 0.94, 0.038, 0.18), rot_y=a)
 
+    # 3-Face Curved Mitsubishi Three-Diamonds + Parallel 3D Neon Tubes (99 tubes in high, 45 in standard)
+    diamond_tubes = 11 if is_high else 5
     for k in range(3):
         a = k * (2.0 * math.pi / 3.0)
-        b.add_curved_three_diamond(m_diamond, a, 7.56, 43.75, length=3.38, half_w=1.12, depth=0.34)
+        b.add_curved_three_diamond(m_diamond, a, 7.56, 43.75, length=3.38, half_w=1.12, depth=0.34,
+                                   tube_mat_idx=m_diamond_tube, tubes_per_arm=diamond_tubes)
 
-    # Concentric 4-Ring 24-Spoke Spiderweb Roof Truss Deck (matching 4.pdf aerial!)
+    # 6. Rooftop Spiderweb Truss Deck, Caged Maintenance Ladder, Lightning Mast & Window-Cleaning Gondola
     b.add_cylinder(m_dark, (0.0, 47.22, 0.0), 7.06, 0.22, segs=64)
     b.add_torus(m_lattice, 47.92, 7.38, 0.14, major_segs=72, tube_segs=8)
     b.add_torus(m_lattice, 47.90, 5.85, 0.095, major_segs=56, tube_segs=6)
@@ -551,15 +961,29 @@ def build_san_ai_glb(out_path):
         b.add_box(m_spandrel, (math.sin(a) * 6.81, 48.52, math.cos(a) * 6.81), (0.24, 1.05, 0.24), rot_y=a)
     b.add_cylinder(m_stainless, (0.0, 49.3, 0.0), 0.07, 2.6, segs=12)
 
-    size_bytes, vert_count = b.write_glb(out_path)
-    print(f"Wrote {out_path} ({size_bytes / 1024:.1f} KB, ~{vert_count:,} vertices)")
+    # Suspended Window-Cleaning Gondola & Hoist Cables (F-13) parked at upper curtain wall (y = 28.8 m)
+    g_ang = -0.35
+    gx, gz = math.sin(g_ang) * 7.82, math.cos(g_ang) * 7.82
+    b.add_box(m_spandrel, (gx, 28.8, gz), (2.20, 1.02, 0.72), rot_y=g_ang)
+    for off in (-0.95, 0.95):
+        cx = gx + math.cos(g_ang) * off
+        cz = gz - math.sin(g_ang) * off
+        b.add_cylinder(m_stainless, (cx, 38.6, cz), 0.015, 19.6, segs=5)
+
+    size_bytes, vert_count, tex_count = b.write_glb(out_path)
+    print(
+        f"Wrote {out_path} [lod={lod}] "
+        f"({size_bytes / 1024:.1f} KB, {vert_count:,} vertices, {tex_count} embedded PNG textures)"
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description="Build 1963 San-ai Dream Center glTF 2.0 (.glb)")
     parser.add_argument("--out", default="dist/san_ai_dream_center_1963.glb", help="Output .glb path")
+    parser.add_argument("--lod", choices=["standard", "high"], default="standard",
+                        help="Geometry detail level (standard or high)")
     args = parser.parse_args()
-    build_san_ai_glb(args.out)
+    build_san_ai_glb(args.out, lod=args.lod)
 
 
 if __name__ == "__main__":
