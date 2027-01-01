@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DIM } from '../constants.js';
-import { createRicohClockTexture } from '../core/materials.js';
+import { createRicohWatch3DLetters } from '../core/geometry.js';
 
 function createVintageCarSilhouette(bodyColorHex, materials) {
   const car = new THREE.Group();
@@ -795,68 +795,467 @@ export function buildMainBuilding(materials) {
   rearWing.position.set(DIM.REAR_WING_OFFSET_X, 0, DIM.REAR_WING_OFFSET_Z);
   rearWing.rotation.y = DIM.REAR_WING_ROT_Y;
 
+  const rwW = DIM.REAR_WING_WIDTH;
+  const rwH = DIM.REAR_WING_HEIGHT;
+  const rwD = DIM.REAR_WING_DEPTH;
+  const halfW = rwW * 0.5;
+  const halfD = rwD * 0.5;
+
   const rearBody = new THREE.Mesh(
-    new THREE.BoxGeometry(DIM.REAR_WING_WIDTH, DIM.REAR_WING_HEIGHT, DIM.REAR_WING_DEPTH),
+    new THREE.BoxGeometry(rwW, rwH, rwD),
     materials.rearStone
   );
-  rearBody.position.y = DIM.REAR_WING_HEIGHT / 2;
+  rearBody.position.y = rwH / 2;
   rearBody.castShadow = true;
   rearBody.receiveShadow = true;
   rearWing.add(rearBody);
 
-  // Recessed rooftop parapet trough + small stair/mechanical penthouse bulkhead (visible in 4.pdf aerial!)
-  const pH = 0.85;
-  const pT = 0.42;
-  const pY = DIM.REAR_WING_HEIGHT + pH / 2;
-  const pFront = new THREE.Mesh(new THREE.BoxGeometry(DIM.REAR_WING_WIDTH, pH, pT), materials.rearStone);
-  pFront.position.set(0, pY, DIM.REAR_WING_DEPTH / 2 - pT / 2);
-  const pBack = new THREE.Mesh(new THREE.BoxGeometry(DIM.REAR_WING_WIDTH, pH, pT), materials.rearStone);
-  pBack.position.set(0, pY, -DIM.REAR_WING_DEPTH / 2 + pT / 2);
-  const pLeft = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, DIM.REAR_WING_DEPTH), materials.rearStone);
-  pLeft.position.set(-DIM.REAR_WING_WIDTH / 2 + pT / 2, pY, 0);
-  const pRight = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, DIM.REAR_WING_DEPTH), materials.rearStone);
-  pRight.position.set(DIM.REAR_WING_WIDTH / 2 - pT / 2, pY, 0);
-  const pFloor = new THREE.Mesh(
-    new THREE.BoxGeometry(DIM.REAR_WING_WIDTH - pT * 2, 0.12, DIM.REAR_WING_DEPTH - pT * 2),
+  // Shared materials for F-17 / F-18 / F-19 rear tower & penthouse architectural details
+  const slitGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x182430,
+    metalness: 0.72,
+    roughness: 0.16,
+    emissive: new THREE.Color(0x3a3222),
+    emissiveIntensity: 0.18,
+  });
+  const fireRedMat = new THREE.MeshStandardMaterial({
+    color: 0xb81d18,
+    metalness: 0.35,
+    roughness: 0.38,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xc29b42,
+    metalness: 0.85,
+    roughness: 0.28,
+  });
+  const galvSteelMat = new THREE.MeshStandardMaterial({
+    color: 0x7e858c,
+    metalness: 0.65,
+    roughness: 0.42,
+  });
+  const shutterMat = new THREE.MeshStandardMaterial({
+    color: 0x5c6268,
+    metalness: 0.55,
+    roughness: 0.48,
+  });
+  const exitLampMat = new THREE.MeshStandardMaterial({
+    color: 0xd8f8dc,
+    emissive: new THREE.Color(0x66e088),
+    emissiveIntensity: 0.85,
+    roughness: 0.25,
+  });
+  const fireLampMat = new THREE.MeshStandardMaterial({
+    color: 0xff5a4a,
+    emissive: new THREE.Color(0xff2818),
+    emissiveIntensity: 1.10,
+    roughness: 0.22,
+  });
+
+  // F-17a: Floor-by-floor slit windows on +X (staircase landings) & -Z (service shaft), 2F..9F
+  const rwDummy = new THREE.Object3D();
+  const slitWinFrameGeo = new THREE.BoxGeometry(0.10, 1.48, 0.72);
+  const slitWinGlassGeo = new THREE.BoxGeometry(0.06, 1.34, 0.58);
+  const slitWinMulGeo = new THREE.BoxGeometry(0.09, 0.045, 0.60);
+  // 8 floors on +X (2 windows per landing) + 8 floors on -Z (1 horizontal slit per floor)
+  const sideWinCount = 8 * 2;
+  const sideFrameInst = new THREE.InstancedMesh(slitWinFrameGeo, materials.darkMetal, sideWinCount);
+  const sideGlassInst = new THREE.InstancedMesh(slitWinGlassGeo, slitGlassMat, sideWinCount);
+  const sideMulInst = new THREE.InstancedMesh(slitWinMulGeo, materials.stainless, sideWinCount);
+  let swIdx = 0;
+  for (let f = 1; f < 9; f++) {
+    const wy = DIM.FLOOR_Y[f] + (DIM.FLOOR_Y[f + 1] - DIM.FLOOR_Y[f]) * 0.54;
+    for (const wz of [-1.85, 0.65]) {
+      rwDummy.position.set(halfW + 0.015, wy, wz);
+      rwDummy.rotation.set(0, 0, 0);
+      rwDummy.scale.set(1, 1, 1);
+      rwDummy.updateMatrix();
+      sideFrameInst.setMatrixAt(swIdx, rwDummy.matrix);
+
+      rwDummy.position.set(halfW + 0.032, wy, wz);
+      rwDummy.updateMatrix();
+      sideGlassInst.setMatrixAt(swIdx, rwDummy.matrix);
+
+      rwDummy.position.set(halfW + 0.042, wy, wz);
+      rwDummy.updateMatrix();
+      sideMulInst.setMatrixAt(swIdx, rwDummy.matrix);
+      swIdx++;
+    }
+  }
+  sideFrameInst.instanceMatrix.needsUpdate = true;
+  sideGlassInst.instanceMatrix.needsUpdate = true;
+  sideMulInst.instanceMatrix.needsUpdate = true;
+  rearWing.add(sideFrameInst, sideGlassInst, sideMulInst);
+
+  // Rear (-Z) horizontal service slit windows (2F..9F)
+  const backWinFrameGeo = new THREE.BoxGeometry(1.72, 0.72, 0.10);
+  const backWinGlassGeo = new THREE.BoxGeometry(1.58, 0.58, 0.06);
+  const backFrameInst = new THREE.InstancedMesh(backWinFrameGeo, materials.darkMetal, 8);
+  const backGlassInst = new THREE.InstancedMesh(backWinGlassGeo, slitGlassMat, 8);
+  for (let f = 1; f < 9; f++) {
+    const wy = DIM.FLOOR_Y[f] + 1.65;
+    rwDummy.position.set(-0.65, wy, -halfD - 0.015);
+    rwDummy.rotation.set(0, 0, 0);
+    rwDummy.scale.set(1, 1, 1);
+    rwDummy.updateMatrix();
+    backFrameInst.setMatrixAt(f - 1, rwDummy.matrix);
+
+    rwDummy.position.set(-0.65, wy, -halfD - 0.032);
+    rwDummy.updateMatrix();
+    backGlassInst.setMatrixAt(f - 1, rwDummy.matrix);
+  }
+  backFrameInst.instanceMatrix.needsUpdate = true;
+  backGlassInst.instanceMatrix.needsUpdate = true;
+  rearWing.add(backFrameInst, backGlassInst);
+
+  // F-17b: Intake/exhaust mechanical louver banks on +X, -Z, and lower +Z (instanced angled blades)
+  const louverSpecs = [
+    // { face: '+X'|'-Z'|'+Z', x, y, z, w, h, blades }
+    { face: '+X', x: halfW + 0.03, y: DIM.FLOOR_Y[1] + 1.55, z: -0.60, w: 1.35, h: 1.05, blades: 7 },
+    { face: '+X', x: halfW + 0.03, y: DIM.FLOOR_Y[4] + 1.55, z: -0.60, w: 1.35, h: 1.05, blades: 7 },
+    { face: '+X', x: halfW + 0.03, y: DIM.FLOOR_Y[7] + 1.55, z: -0.60, w: 1.35, h: 1.05, blades: 7 },
+    { face: '-Z', x: 1.15, y: DIM.FLOOR_Y[2] + 1.50, z: -halfD - 0.03, w: 1.30, h: 1.15, blades: 8 },
+    { face: '-Z', x: 1.15, y: DIM.FLOOR_Y[6] + 1.50, z: -halfD - 0.03, w: 1.30, h: 1.15, blades: 8 },
+    { face: '+Z', x: 0.05, y: DIM.FLOOR_Y[1] + 1.65, z: halfD + 0.03, w: 1.95, h: 0.92, blades: 6 },
+    { face: '-X', x: -halfW - 0.025, y: DIM.FLOOR_Y[5] + 1.55, z: -1.65, w: 1.20, h: 0.95, blades: 6 },
+  ];
+  const totalWallBlades = louverSpecs.reduce((acc, s) => acc + s.blades, 0);
+  const louverBladeGeo = new THREE.BoxGeometry(1.0, 0.032, 0.09);
+  const wallBladeInst = new THREE.InstancedMesh(louverBladeGeo, galvSteelMat, totalWallBlades);
+  let wbIdx = 0;
+  for (const lv of louverSpecs) {
+    const isX = (lv.face === '+X' || lv.face === '-X');
+    const frameMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(isX ? 0.08 : lv.w + 0.12, lv.h + 0.12, isX ? lv.w + 0.12 : 0.08),
+      materials.darkMetal
+    );
+    frameMesh.position.set(lv.x, lv.y, lv.z);
+    rearWing.add(frameMesh);
+
+    const rotY = lv.face === '+X' ? Math.PI / 2 : (lv.face === '-X' ? -Math.PI / 2 : (lv.face === '-Z' ? Math.PI : 0));
+    for (let b = 0; b < lv.blades; b++) {
+      const frac = (b + 0.5) / lv.blades - 0.5;
+      const by = lv.y + frac * (lv.h - 0.08);
+      const outSign = (lv.face === '+X' || lv.face === '+Z') ? 1 : -1;
+      rwDummy.position.set(
+        isX ? lv.x + outSign * 0.022 : lv.x,
+        by,
+        isX ? lv.z : lv.z + outSign * 0.022
+      );
+      rwDummy.rotation.set(0.42, rotY, 0);
+      rwDummy.scale.set(lv.w - 0.04, 1, 1);
+      rwDummy.updateMatrix();
+      wallBladeInst.setMatrixAt(wbIdx++, rwDummy.matrix);
+    }
+  }
+  wallBladeInst.instanceMatrix.needsUpdate = true;
+  rearWing.add(wallBladeInst);
+
+  // F-17c: Ground-level Emergency Staircase Exit Door (+X) & Service Loading Bay (-Z)
+  // Emergency stair exit door on +X face
+  const exitDoorGroup = new THREE.Group();
+  exitDoorGroup.position.set(halfW + 0.02, 0, 1.55);
+  const exitFrame = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.55, 1.24), materials.darkMetal);
+  exitFrame.position.set(0, 1.275, 0);
+  const exitLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.12, 1.04), galvSteelMat);
+  exitLeaf.position.set(0.03, 1.08, 0);
+  const exitTransom = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.30, 1.04), materials.darkMetal);
+  exitTransom.position.set(0.03, 2.34, 0);
+  const pushBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.78), materials.stainless);
+  pushBar.position.set(0.09, 1.02, 0);
+  const exitStep = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 1.45), materials.podiumStone);
+  exitStep.position.set(0.26, 0.07, 0);
+  const exitLamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.34), exitLampMat);
+  exitLamp.position.set(0.08, 2.74, 0);
+  exitDoorGroup.add(exitFrame, exitLeaf, exitTransom, pushBar, exitStep, exitLamp);
+  rearWing.add(exitDoorGroup);
+
+  // Service loading bay (搬入口) with slatted rolling shutter & steel rain hood on -Z face
+  const dockGroup = new THREE.Group();
+  dockGroup.position.set(-0.35, 0, -halfD - 0.02);
+  const dockFrame = new THREE.Mesh(new THREE.BoxGeometry(2.58, 2.78, 0.16), materials.darkMetal);
+  dockFrame.position.set(0, 1.39, 0);
+  const shutterPanel = new THREE.Mesh(new THREE.BoxGeometry(2.34, 2.60, 0.08), shutterMat);
+  shutterPanel.position.set(0, 1.30, -0.02);
+  const slatGeo = new THREE.BoxGeometry(2.32, 0.04, 0.03);
+  const slatInst = new THREE.InstancedMesh(slatGeo, materials.darkMetal, 14);
+  for (let s = 0; s < 14; s++) {
+    rwDummy.position.set(0, 0.18 + s * 0.18, -0.07);
+    rwDummy.rotation.set(0, 0, 0);
+    rwDummy.scale.set(1, 1, 1);
+    rwDummy.updateMatrix();
+    slatInst.setMatrixAt(s, rwDummy.matrix);
+  }
+  slatInst.instanceMatrix.needsUpdate = true;
+  const dockHood = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.12, 0.95), materials.darkMetal);
+  dockHood.position.set(0, 2.86, -0.46);
+  const dockCurb = new THREE.Mesh(new THREE.BoxGeometry(2.90, 0.18, 0.55), materials.podiumStone);
+  dockCurb.position.set(0, 0.09, -0.26);
+  // Adjacent personnel service door on -Z
+  const svcDoor = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.08, 0.10), galvSteelMat);
+  svcDoor.position.set(1.88, 1.04, -0.01);
+  const svcDoorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.08), materials.stainless);
+  svcDoorHandle.position.set(1.52, 1.02, -0.08);
+  dockGroup.add(dockFrame, shutterPanel, slatInst, dockHood, dockCurb, svcDoor, svcDoorHandle);
+  rearWing.add(dockGroup);
+
+  // F-17d: Full-height external rainwater downspout (竪樋) + Fire Department Siamese Standpipe (連結送水管)
+  const pipeX = halfW + 0.09;
+  const pipeZ = -halfD + 0.28;
+  const downspout = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.062, 0.062, rwH - 0.15, 10),
     materials.darkMetal
   );
-  pFloor.position.y = DIM.REAR_WING_HEIGHT + 0.06;
-  const roofBulkhead = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.35, 3.2), materials.rearStone);
-  roofBulkhead.position.set(0, DIM.REAR_WING_HEIGHT + 0.68, -1.2);
-  rearWing.add(pFront, pBack, pLeft, pRight, pFloor, roofBulkhead);
+  downspout.position.set(pipeX, (rwH - 0.15) * 0.5 + 0.15, pipeZ);
+  const collectorHopper = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.32), materials.darkMetal);
+  collectorHopper.position.set(pipeX - 0.02, rwH - 0.18, pipeZ);
+  const clampGeo = new THREE.BoxGeometry(0.18, 0.05, 0.16);
+  const clampInst = new THREE.InstancedMesh(clampGeo, materials.stainless, 10);
+  for (let c = 0; c < 10; c++) {
+    rwDummy.position.set(pipeX - 0.03, 1.4 + c * 3.1, pipeZ);
+    rwDummy.rotation.set(0, 0, 0);
+    rwDummy.scale.set(1, 1, 1);
+    rwDummy.updateMatrix();
+    clampInst.setMatrixAt(c, rwDummy.matrix);
+  }
+  clampInst.instanceMatrix.needsUpdate = true;
+  rearWing.add(downspout, collectorHopper, clampInst);
 
-  // Direct-mounted "RICOH WATCH" letters & 3D metallic hands high on the +Z ashlar stone facade
-  const ricohClockTex = createRicohClockTexture();
-  const ricohClockMat = new THREE.MeshStandardMaterial({
-    map: ricohClockTex,
-    transparent: true,
-    roughness: 0.45,
-    emissive: new THREE.Color(0xfff0d0),
-    emissiveMap: ricohClockTex,
-    emissiveIntensity: 0.25,
-  });
+  // Fire Department Standpipe Siamese Connection (連結送水管送水口) on lower +X frontage
+  const siameseGroup = new THREE.Group();
+  siameseGroup.position.set(halfW + 0.04, 0.92, 2.75);
+  const siamesePlate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.44), fireRedMat);
+  const siameseRiser = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.05, 8), fireRedMat);
+  siameseRiser.position.set(0.05, -0.45, 0);
+  const capGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.16, 10);
+  capGeo.rotateZ(Math.PI / 2);
+  const capA = new THREE.Mesh(capGeo, brassMat);
+  capA.position.set(0.09, 0.04, -0.10);
+  const capB = new THREE.Mesh(capGeo, brassMat);
+  capB.position.set(0.09, 0.04, 0.10);
+  const fireLamp = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), fireLampMat);
+  fireLamp.position.set(0.08, 0.92, 0);
+  siameseGroup.add(siamesePlate, siameseRiser, capA, capB, fireLamp);
+  rearWing.add(siameseGroup);
+
+  // F-18: Recessed rooftop parapet trough + detailed mechanical penthouse (PH) & cooling tower
+  const pH = 0.85;
+  const pT = 0.42;
+  const pY = rwH + pH / 2;
+  const pFront = new THREE.Mesh(new THREE.BoxGeometry(rwW, pH, pT), materials.rearStone);
+  pFront.position.set(0, pY, halfD - pT / 2);
+  const pBack = new THREE.Mesh(new THREE.BoxGeometry(rwW, pH, pT), materials.rearStone);
+  pBack.position.set(0, pY, -halfD + pT / 2);
+  const pLeft = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, rwD), materials.rearStone);
+  pLeft.position.set(-halfW + pT / 2, pY, 0);
+  const pRight = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, rwD), materials.rearStone);
+  pRight.position.set(halfW - pT / 2, pY, 0);
+  const pFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(rwW - pT * 2, 0.12, rwD - pT * 2),
+    materials.darkMetal
+  );
+  pFloor.position.y = rwH + 0.06;
+
+  // Stainless parapet coping flashings
+  const copingH = 0.06;
+  const copingY = rwH + pH + copingH * 0.5;
+  const cFront = new THREE.Mesh(new THREE.BoxGeometry(rwW + 0.08, copingH, pT + 0.08), materials.stainless);
+  cFront.position.set(0, copingY, halfD - pT / 2);
+  const cBack = new THREE.Mesh(new THREE.BoxGeometry(rwW + 0.08, copingH, pT + 0.08), materials.stainless);
+  cBack.position.set(0, copingY, -halfD + pT / 2);
+  const cLeft = new THREE.Mesh(new THREE.BoxGeometry(pT + 0.08, copingH, rwD + 0.08), materials.stainless);
+  cLeft.position.set(-halfW + pT / 2, copingY, 0);
+  const cRight = new THREE.Mesh(new THREE.BoxGeometry(pT + 0.08, copingH, rwD + 0.08), materials.stainless);
+  cRight.position.set(halfW - pT / 2, copingY, 0);
+  rearWing.add(pFront, pBack, pLeft, pRight, pFloor, cFront, cBack, cLeft, cRight);
+
+  // Mechanical stair/elevator Penthouse Bulkhead (PH)
+  const bhW = 2.65;
+  const bhH = 2.25;
+  const bhD = 3.25;
+  const bhZ = -1.45;
+  const phGroup = new THREE.Group();
+  phGroup.position.set(0, rwH + 0.12, bhZ);
+
+  const roofBulkhead = new THREE.Mesh(new THREE.BoxGeometry(bhW, bhH, bhD), materials.rearStone);
+  roofBulkhead.position.y = bhH * 0.5;
+  roofBulkhead.castShadow = true;
+  roofBulkhead.receiveShadow = true;
+  const bhCap = new THREE.Mesh(new THREE.BoxGeometry(bhW + 0.16, 0.10, bhD + 0.16), materials.stainless);
+  bhCap.position.y = bhH + 0.05;
+  const bhHatch = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.18, 0.95), galvSteelMat);
+  bhHatch.position.set(-0.35, bhH + 0.18, -0.35);
+
+  // Penthouse inspection door (点検扉) + weather hood on +Z face
+  const phDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.04, 1.98, 0.12), materials.darkMetal);
+  phDoorFrame.position.set(-0.35, 0.99, bhD * 0.5 + 0.01);
+  const phDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.90, 1.88, 0.08), galvSteelMat);
+  phDoorLeaf.position.set(-0.35, 0.96, bhD * 0.5 + 0.04);
+  const phDoorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.08), materials.stainless);
+  phDoorHandle.position.set(0.02, 0.96, bhD * 0.5 + 0.10);
+  const phDoorHood = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.07, 0.42), materials.darkMetal);
+  phDoorHood.position.set(-0.35, 2.02, bhD * 0.5 + 0.20);
+
+  // Penthouse side mechanical louvers (+X and -X)
+  const phBladeInst = new THREE.InstancedMesh(louverBladeGeo, galvSteelMat, 12);
+  let pbIdx = 0;
+  for (const sx of [1, -1]) {
+    const lvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.98, 1.52), materials.darkMetal);
+    lvFrame.position.set(sx * (bhW * 0.5 + 0.02), 1.38, -0.15);
+    phGroup.add(lvFrame);
+    for (let b = 0; b < 6; b++) {
+      rwDummy.position.set(sx * (bhW * 0.5 + 0.04), 0.98 + b * 0.155, -0.15);
+      rwDummy.rotation.set(0.40, sx > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+      rwDummy.scale.set(1.40, 1, 1);
+      rwDummy.updateMatrix();
+      phBladeInst.setMatrixAt(pbIdx++, rwDummy.matrix);
+    }
+  }
+  phBladeInst.instanceMatrix.needsUpdate = true;
+
+  // Penthouse vertical steel access ladder (タラップ) climbing +Z face up to roof hatch
+  const ladX = 0.72;
+  const ladZ = bhD * 0.5 + 0.18;
+  const ladRailGeo = new THREE.CylinderGeometry(0.022, 0.022, bhH + 0.75, 8);
+  const ladRailL = new THREE.Mesh(ladRailGeo, materials.stainless);
+  ladRailL.position.set(ladX - 0.20, (bhH + 0.75) * 0.5, ladZ);
+  const ladRailR = new THREE.Mesh(ladRailGeo, materials.stainless);
+  ladRailR.position.set(ladX + 0.20, (bhH + 0.75) * 0.5, ladZ);
+  const ladRungGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.40, 6);
+  ladRungGeo.rotateZ(Math.PI / 2);
+  const ladRungInst = new THREE.InstancedMesh(ladRungGeo, materials.stainless, 8);
+  for (let r = 0; r < 8; r++) {
+    rwDummy.position.set(ladX, 0.28 + r * 0.28, ladZ);
+    rwDummy.rotation.set(0, 0, 0);
+    rwDummy.scale.set(1, 1, 1);
+    rwDummy.updateMatrix();
+    ladRungInst.setMatrixAt(r, rwDummy.matrix);
+  }
+  ladRungInst.instanceMatrix.needsUpdate = true;
+  phGroup.add(
+    roofBulkhead, bhCap, bhHatch,
+    phDoorFrame, phDoorLeaf, phDoorHandle, phDoorHood,
+    phBladeInst, ladRailL, ladRailR, ladRungInst
+  );
+  rearWing.add(phGroup);
+
+  // Rooftop Mechanical Cooling Tower (冷却塔) + Chilled-Water Piping + Mushroom Exhaust Fans
+  const ctGroup = new THREE.Group();
+  ctGroup.position.set(0.32, rwH + 0.12, 1.72);
+  // Steel I-beam dunnage rails
+  for (const dx of [-0.62, 0.62]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 1.78), materials.darkMetal);
+    beam.position.set(dx, 0.09, 0);
+    ctGroup.add(beam);
+  }
+  // Cooling tower main galvanized casing
+  const ctBox = new THREE.Mesh(new THREE.BoxGeometry(1.52, 1.56, 1.52), galvSteelMat);
+  ctBox.position.y = 0.96;
+  ctBox.castShadow = true;
+  // Side intake louver grille band
+  const ctGrille = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.52, 1.56), materials.darkMetal);
+  ctGrille.position.y = 0.62;
+  // Top cylindrical exhaust fan shroud + interior fan hub & 4 blades
+  const fanShroud = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.54, 0.58, 0.42, 18, 1, true),
+    galvSteelMat
+  );
+  fanShroud.position.y = 1.94;
+  const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.16, 10), materials.darkMetal);
+  fanHub.position.y = 1.82;
+  for (let fb = 0; fb < 4; fb++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.11), materials.stainless);
+    const a = (fb / 4) * Math.PI * 2;
+    blade.position.set(Math.sin(a) * 0.25, 1.82, Math.cos(a) * 0.25);
+    blade.rotation.y = a;
+    blade.rotation.x = 0.25;
+    ctGroup.add(blade);
+  }
+  // Insulated supply & return chilled-water pipes running from cooling tower into penthouse bulkhead
+  for (const px of [-0.36, -0.14]) {
+    const pipeRun = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.75, 8), materials.stainless);
+    pipeRun.rotation.x = Math.PI / 2;
+    pipeRun.position.set(px, 0.42, -1.52);
+    ctGroup.add(pipeRun);
+  }
+  ctGroup.add(ctBox, ctGrille, fanShroud, fanHub);
+  rearWing.add(ctGroup);
+
+  // Two galvanized mushroom exhaust ventilators on the roof deck
+  for (const [mx, mz] of [[-1.22, 1.35], [-1.22, 2.45]]) {
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.42, 10), galvSteelMat);
+    neck.position.set(mx, rwH + 0.33, mz);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.34, 0.20, 12), galvSteelMat);
+    cap.position.set(mx, rwH + 0.62, mz);
+    rearWing.add(neck, cap);
+  }
+
+  // F-19: Direct-mounted 3D extruded "RICOH WATCH" metallic letters + dial illumination fixtures
   const clockLocalX = 0.10;
   const clockY = 26.3;
-  const clockZ = DIM.REAR_WING_DEPTH / 2 + 0.05;
-  const ricohClockPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.35, 3.35), ricohClockMat);
-  ricohClockPlane.position.set(clockLocalX, clockY, clockZ);
-  rearWing.add(ricohClockPlane);
+  const clockZ = halfD + 0.01;
+  const ricohLetterMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1e26,
+    metalness: 0.72,
+    roughness: 0.30,
+    emissive: new THREE.Color(0xffe8be),
+    emissiveIntensity: 0.08,
+  });
+  const ricohLetters3D = createRicohWatch3DLetters({
+    radius: 1.26,
+    letterHeight: 0.38,
+    depth: 0.075,
+    standoffLen: 0.045,
+    letterMat: ricohLetterMat,
+    standoffMat: materials.stainless,
+  });
+  ricohLetters3D.position.set(clockLocalX, clockY, clockZ);
+  rearWing.add(ricohLetters3D);
 
+  // Two cantilevered gooseneck architectural floodlights illuminating the 3D RICOH WATCH dial
+  const dialLampLensMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8e6,
+    emissive: new THREE.Color(0xffdfa0),
+    emissiveIntensity: 1.35,
+    roughness: 0.18,
+  });
+  for (const side of [-1, 1]) {
+    const lampGroup = new THREE.Group();
+    lampGroup.position.set(clockLocalX + side * 0.96, clockY + 1.72, clockZ);
+    const wallMount = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.05, 10), materials.darkMetal);
+    wallMount.rotation.x = Math.PI / 2;
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.68, 8), materials.darkMetal);
+    arm.rotation.x = Math.PI / 2;
+    arm.position.set(0, 0, 0.34);
+    const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 0.24, 12), materials.darkMetal);
+    hood.position.set(0, -0.08, 0.66);
+    hood.rotation.x = 0.55;
+    hood.rotation.z = -side * 0.18;
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), dialLampLensMat);
+    lens.position.set(0, -0.18, 0.60);
+    lens.rotation.x = Math.PI / 2 + 0.55;
+    lampGroup.add(wallMount, arm, hood, lens);
+    rearWing.add(lampGroup);
+  }
+  const ricohDialWashLight = new THREE.PointLight(0xffdfb0, 14.0, 9.5, 2.0);
+  ricohDialWashLight.position.set(clockLocalX, clockY + 1.35, clockZ + 0.85);
+  rearWing.add(ricohDialWashLight);
+
+  // 3D metallic clock hands & center hub standing proud of the stone wall
   const rwHourPivot = new THREE.Group();
-  rwHourPivot.position.set(clockLocalX, clockY, clockZ + 0.05);
+  rwHourPivot.position.set(clockLocalX, clockY, clockZ + 0.09);
   const rwHourHand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.84, 0.07), materials.darkMetal);
   rwHourHand.position.y = 0.34;
   rwHourPivot.add(rwHourHand);
 
   const rwMinPivot = new THREE.Group();
-  rwMinPivot.position.set(clockLocalX, clockY, clockZ + 0.09);
+  rwMinPivot.position.set(clockLocalX, clockY, clockZ + 0.13);
   const rwMinHand = new THREE.Mesh(new THREE.BoxGeometry(0.072, 1.22, 0.07), materials.darkMetal);
   rwMinHand.position.y = 0.52;
   rwMinPivot.add(rwMinHand);
 
-  const rwHub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.12, 16), materials.stainless);
+  const rwHub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.15, 16), materials.stainless);
   rwHub.rotation.x = Math.PI / 2;
-  rwHub.position.set(clockLocalX, clockY, clockZ + 0.07);
+  rwHub.position.set(clockLocalX, clockY, clockZ + 0.10);
   rearWing.add(rwHourPivot, rwMinPivot, rwHub);
 
   root.add(rearWing);
@@ -886,7 +1285,10 @@ export function buildMainBuilding(materials) {
       l.intensity = (idx === 0 ? 0.38 : 0.30) * factor;
     });
     clockRimMat.emissiveIntensity = 0.72 * factor;
-    ricohClockMat.emissiveIntensity = 0.18 * factor;
+    ricohLetterMat.emissiveIntensity = 0.10 * factor;
+    dialLampLensMat.emissiveIntensity = 1.35 * factor;
+    ricohDialWashLight.intensity = 14.0 * factor;
+    slitGlassMat.emissiveIntensity = 0.22 * factor;
   }
 
   function updateClock(timeSec) {

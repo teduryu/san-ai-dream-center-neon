@@ -54,9 +54,9 @@
 
 | ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
 | :--- | :---: | :---: | :---: | :--- | :--- |
-| `F-17` | [ ] | PR-07 | `[ASSUMED]` | `src/builders/building.js` | 裏手サービス棟4面の無地石箱に非常階段扉・スリット窓・給排気ルーバー・竪樋・連結送水管・搬入口を追加 |
-| `F-18` | [ ] | PR-07 | `[VERIFIED]` | `src/builders/building.js` | 屋上ペントハウス（PH）に点検扉・ルーバー・タラップ・冷却塔等の屋上設備を追加 |
-| `F-19` | [ ] | PR-07 | `[VERIFIED]` | `src/builders/building.js`, `src/core/geometry.js` | `RICOH WATCH` 文字盤を平面 `PlaneGeometry` から直付け立体文字＋文字盤照明器具へ刷新 |
+| `F-17` | [x] | PR-07 | `[ASSUMED]` | `src/builders/building.js` | 裏手サービス棟4面の無地石箱に非常階段扉・スリット窓・給排気ルーバー・竪樋・連結送水管・搬入口を追加 |
+| `F-18` | [x] | PR-07 | `[VERIFIED]` | `src/builders/building.js` | 屋上ペントハウス（PH）に点検扉・ルーバー・タラップ・冷却塔等の屋上設備を追加 |
+| `F-19` | [x] | PR-07 | `[VERIFIED]` | `src/builders/building.js`, `src/core/geometry.js` | `RICOH WATCH` 文字盤を平面 `PlaneGeometry` から直付け立体文字＋文字盤照明器具へ刷新 |
 | `F-20` | [ ] | PR-08 | `[VERIFIED]` | `src/builders/building.js` | 1Fエントランスにガラス扉パネル本体・床レール／マット・風除室・自動ドア機構・サブ出入口を実装 |
 | `F-21` | [ ] | PR-08 | `[VERIFIED]` | `src/builders/building.js` | ステンレスサッシの押し出し断面・水切り、PC24分割スラブ目地、ペリメーター空調吹出口を追加 |
 | `F-22` | [ ] | PR-08 | `[VERIFIED]` | `src/builders/building.js`, `src/core/materials.js` | 1Fテナントサイン（三愛化粧品等）および建築銘板・定礎板を配置 |
