@@ -44,13 +44,44 @@ def parse_js_dim_numbers(constants_src: str) -> dict:
     return dims
 
 
+def _strip_js_comments(src: str) -> str:
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    return re.sub(r"//[^\n]*", "", src)
+
+
 def parse_js_preset_keys(constants_src: str, export_name: str) -> list:
-    pattern = rf"export const {export_name} = \{{(.*?)\n\}};"
-    m = re.search(pattern, constants_src, re.S)
+    cleaned = _strip_js_comments(constants_src)
+    m = re.search(rf"export\s+const\s+{re.escape(export_name)}\s*=\s*\{{", cleaned)
     if not m:
         raise ValueError(f"Could not locate `export const {export_name}` in src/constants.js")
-    body = m.group(1)
-    return re.findall(r"^\s{2}([a-zA-Z0-9_]+)\s*:\s*\{", body, re.M)
+    pos = m.end()
+    depth = 1
+    keys = []
+    n = len(cleaned)
+    while pos < n and depth > 0:
+        ch = cleaned[pos]
+        if ch in ("'", '"', '`'):
+            quote = ch
+            pos += 1
+            while pos < n and cleaned[pos] != quote:
+                if cleaned[pos] == '\\':
+                    pos += 1
+                pos += 1
+            pos += 1
+            continue
+        if depth == 1:
+            km = re.match(r"\s*([a-zA-Z0-9_]+)\s*:\s*\{", cleaned[pos:])
+            if km:
+                keys.append(km.group(1))
+                pos += km.end()
+                depth += 1
+                continue
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+        pos += 1
+    return keys
 
 
 def parse_html_select_values(html_src: str, select_id: str) -> list:
@@ -157,7 +188,7 @@ def check_legacy_scripts(html_src: str) -> list:
 def check_three_esm_hygiene() -> list:
     errors = []
     for js_file in sorted((ROOT / "src").rglob("*.js")):
-        txt = js_file.read_text(encoding="utf-8")
+        txt = _strip_js_comments(js_file.read_text(encoding="utf-8"))
         rel = js_file.relative_to(ROOT)
         if "THREE." in txt and "import * as THREE from 'three'" not in txt:
             errors.append(f"{rel}: uses THREE.* without `import * as THREE from 'three'`")
