@@ -29,6 +29,23 @@ def project_to_cylinder(lx, ly, lz, base_angle, base_radius, center_y):
     return (math.sin(theta) * r, center_y + ly, math.cos(theta) * r)
 
 
+def smooth_polyline(pts, steps=3):
+    """Catmull-Rom subdivision so that script strokes stay round."""
+    if len(pts) < 3:
+        return list(pts)
+    p = [np.asarray(q, dtype=np.float64) for q in pts]
+    p = [2 * p[0] - p[1]] + p + [2 * p[-1] - p[-2]]
+    out = []
+    for i in range(1, len(p) - 2):
+        for s in range(steps):
+            t = s / steps
+            out.append(tuple(0.5 * (2 * p[i] + (p[i + 1] - p[i - 1]) * t
+                                    + (2 * p[i - 1] - 5 * p[i] + 4 * p[i + 1] - p[i + 2]) * t * t
+                                    + (3 * p[i] - p[i - 1] - 3 * p[i + 1] + p[i + 2]) * t ** 3)))
+    out.append(tuple(pts[-1]))
+    return out
+
+
 def _load_font(size: int):
     for path in (
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -60,7 +77,7 @@ def _img_to_png_bytes(img: Image.Image) -> bytes:
 # =============================================================================
 
 def make_belt_png() -> bytes:
-    w, h = 2048, 192
+    w, h = 4096, 192
     img = Image.new("RGBA", (w, h), (247, 244, 232, 255))
     draw = ImageDraw.Draw(img)
     # Top & bottom brushed metal border bands
@@ -70,21 +87,26 @@ def make_belt_png() -> bytes:
     for i in range(36):
         x = int((i / 36.0) * w)
         draw.line([(x, 14), (x, h - 14)], fill=(190, 186, 174, 255), width=2)
-    label = "MITSUBISHI ELECTRIC MFG. CO."
-    max_slot_w = int((w / 3.0) * 0.84)
-    font_size = 36
-    font = _load_font(font_size)
-    while font_size > 12:
-        bbox = draw.textbbox((0, 0), label, font=font)
-        if (bbox[2] - bbox[0]) <= max_slot_w:
-            break
-        font_size -= 2
-        font = _load_font(font_size)
-    bbox = draw.textbbox((0, 0), label, font=font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    for k in range(3):
-        cx = int(((k + 0.5) / 3.0) * w)
-        draw.text((cx - tw // 2 - bbox[0], (h - th) // 2 - bbox[1]), label, fill=(24, 28, 36, 255), font=font)
+    # Jan 1963 wording (same layout as BELT_TEXT_1963 in src/constants.js): condensed capitals, then blank panels
+    pitch_deg = 7.4
+    words = [("MITSUBISHI", -144.6), ("ELECTRIC", -63.0), ("MFG", 4.0), ("CO", 33.0)]
+    px_per_deg = w / 360.0
+    font = _load_font(168)
+    e_box = draw.textbbox((0, 0), "E", font=font)
+    cap_h = e_box[3] - e_box[1]
+    scale_x = (px_per_deg * 5.5) / draw.textlength("E", font=font)
+    scale_y = (h * 0.63) / cap_h
+    for text, start_deg in words:
+        for i, ch in enumerate(text):
+            box = draw.textbbox((0, 0), ch, font=font)
+            glyph = Image.new("L", (box[2] - box[0], box[3] - box[1]), 0)
+            ImageDraw.Draw(glyph).text((-box[0], -box[1]), ch, fill=255, font=font)
+            gw, gh = max(1, round(glyph.width * scale_x)), max(1, round(glyph.height * scale_y))
+            glyph = glyph.resize((gw, gh), Image.LANCZOS)
+            # The GLB cylinder's texture seam (u = 0) sits at azimuth 0
+            cx = ((start_deg + i * pitch_deg) % 360.0) * px_per_deg
+            for wrap in (-w, 0, w):
+                img.paste((24, 28, 36, 255), (round(cx - gw / 2) + wrap, round((h - gh) / 2)), glyph)
     return _img_to_png_bytes(img)
 
 
@@ -258,6 +280,49 @@ class GlbBuilder:
             idx_list.extend([base, base + 1, base + 2, base, base + 2, base + 3])
             base += 4
         self.add_mesh(mat_idx, pos_list, nrm_list, idx_list, uv_list)
+
+    def add_star_cell(self, mat_idx, angle, plane_radius, center_y, width, height, tip_depth,
+                      fin_width=0.05, fin_depth=0.09):
+        """Eight fins rising from a lattice cell's corners and edge midpoints to one outward tip."""
+        sa, ca = math.sin(angle), math.cos(angle)
+        ex, ey, ez = np.array([ca, 0.0, -sa]), np.array([0.0, 1.0, 0.0]), np.array([sa, 0.0, ca])
+        origin = ez * plane_radius + ey * center_y
+        tip = origin + ez * tip_depth
+        hx, hy = width * 0.5, height * 0.5
+        pos, nrm, idx = [], [], []
+        for fx, fy in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy), (0.0, -hy), (0.0, hy), (-hx, 0.0), (hx, 0.0)):
+            foot = origin + ex * fx + ey * fy
+            along = tip - foot
+            along = along / np.linalg.norm(along)
+            side = np.cross(ez, along)
+            side = side / np.linalg.norm(side)
+            out = np.cross(along, side)
+            # Four long faces; the hidden end caps are left out
+            for n, t, hn, ht in ((side, out, fin_width, fin_depth), (-side, -out, fin_width, fin_depth),
+                                 (out, -side, fin_depth, fin_width), (-out, side, fin_depth, fin_width)):
+                n_off, t_off = n * hn * 0.5, t * ht * 0.5
+                b = len(pos)
+                pos.extend([foot + n_off - t_off, tip + n_off - t_off, tip + n_off + t_off, foot + n_off + t_off])
+                nrm.extend([n] * 4)
+                # along x t points along n when t follows n in the (along, side, out) frame
+                if float(np.dot(np.cross(along, t), n)) > 0.0:
+                    idx.extend([b, b + 1, b + 2, b, b + 2, b + 3])
+                else:
+                    idx.extend([b, b + 2, b + 1, b, b + 3, b + 2])
+        self.add_mesh(mat_idx, pos, nrm, idx)
+
+    def add_bulb(self, mat_idx, center, angle, radius):
+        """Low six-sided dome: one round light point of the Three-Diamond faces."""
+        sa, ca = math.sin(angle), math.cos(angle)
+        ex, ey, ez = np.array([ca, 0.0, -sa]), np.array([0.0, 1.0, 0.0]), np.array([sa, 0.0, ca])
+        c = np.asarray(center)
+        ring = [ex * math.cos(t) + ey * math.sin(t) for t in (k * math.pi / 3.0 for k in range(6))]
+        pos = [c + ez * radius * 0.8] + [c + d * radius for d in ring]
+        nrm = [ez] + ring
+        idx = []
+        for k in range(6):
+            idx.extend([0, 1 + k, 1 + (k + 1) % 6])
+        self.add_mesh(mat_idx, pos, nrm, idx)
 
     def add_cylinder(self, mat_idx, center, radius, height, segs=36, open_ended=False,
                      theta_start=0.0, theta_length=math.pi * 2.0, uv_repeat=(1.0, 1.0)):
@@ -451,7 +516,12 @@ class GlbBuilder:
             for j in range(radial_segs):
                 a = i * stride + j
                 b = (i + 1) * stride + j
-                idx.extend([a, b + 1, b, a, a + 1, b + 1])
+                for tri in ((a, b + 1, b), (a, a + 1, b + 1)):
+                    p0, p1, p2 = (np.asarray(pos[v]) for v in tri)
+                    face_n = np.cross(p1 - p0, p2 - p0)
+                    # A thick tube folds over itself on the inside of a tight bend; those faces are hidden
+                    if float(np.dot(face_n, sum(np.asarray(nrm[v]) for v in tri))) > 0.0:
+                        idx.extend(tri)
         self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_convex_mirror_pane(self, mat_idx, center, width, height, rot_y=0.0, bulge=0.075, segs=4):
@@ -536,8 +606,8 @@ class GlbBuilder:
         self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_curved_three_diamond(self, mat_idx, angle_y, radius, center_y,
-                                 length=3.38, half_w=1.12, depth=0.34, subs=8,
-                                 tube_mat_idx=None, tubes_per_arm=0):
+                                 length, half_w, depth, subs=8,
+                                 bulb_mat_idx=None, bulb_pitch=0.15):
         for k in range(3):
             rz = -k * (2.0 * math.pi / 3.0)
             cz_r, sz_r = math.cos(rz), math.sin(rz)
@@ -618,21 +688,32 @@ class GlbBuilder:
 
             self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
-            # Dense parallel 3D curved neon tubes across the rhombus face (PR #11 / F-33)
-            if tube_mat_idx is not None and tubes_per_arm > 0:
-                for t_idx in range(tubes_per_arm):
-                    u = 0.06 + (t_idx / max(1, tubes_per_arm - 1)) * 0.88
-                    pts = []
-                    for s in range(5):
-                        v = 0.05 + (s / 4.0) * 0.90
-                        lx, ly = rhombus_xy(u, v)
-                        pts.append(project_to_cylinder(lx, ly, depth + 0.028, angle_y, radius, center_y))
-                    self.add_tube_polyline(tube_mat_idx, pts, radius=0.036, radial_segs=5)
+            # Honeycomb of round light points (Jan 1963 night photo)
+            if bulb_mat_idx is not None:
+                row_step = bulb_pitch * math.sqrt(3.0) / 2.0
+                mid = length * 0.5
+                edge = 0.11 * math.hypot(mid, half_w) / mid
+                half_rows = int(mid / row_step)
+                for r in range(-half_rows, half_rows + 1):
+                    dy = r * row_step
+                    reach = half_w * (1.0 - abs(dy) / mid) - edge
+                    if reach < 0.0:
+                        continue
+                    shift = 0.0 if r % 2 == 0 else bulb_pitch * 0.5
+                    n = math.ceil(reach / bulb_pitch) + 1
+                    for m in range(-n, n + 1):
+                        x0 = m * bulb_pitch + shift
+                        if abs(x0) > reach:
+                            continue
+                        y0 = mid + dy
+                        lx, ly = x0 * cz_r - y0 * sz_r, x0 * sz_r + y0 * cz_r
+                        p = project_to_cylinder(lx, ly, depth + 0.01, angle_y, radius, center_y)
+                        self.add_bulb(bulb_mat_idx, p, angle_y + lx / radius, 0.052)
 
-    def add_san_ai_neon_3d(self, mat_idx, base_angle, collar_radius, center_y):
+    def add_san_ai_script(self, mat_idx, back_mat_idx, base_angle, logo_radius, center_y):
         strokes = [
-            [(-1.08, 0.56), (-1.22, 0.66), (-1.44, 0.62), (-1.54, 0.44), (-1.46, 0.22),
-             (-1.22, 0.06), (-1.06, -0.14), (-1.12, -0.38), (-1.36, -0.50), (-1.66, -0.46), (-1.78, -0.30)],
+            [(-0.98, 0.56), (-1.10, 0.76), (-1.38, 0.80), (-1.58, 0.62), (-1.54, 0.36), (-1.26, 0.10),
+             (-1.08, -0.18), (-1.14, -0.48), (-1.44, -0.66), (-1.88, -0.64), (-2.38, -0.46)],
             [(-0.58, 0.14), (-0.76, 0.18), (-0.92, 0.02), (-0.94, -0.22), (-0.80, -0.34),
              (-0.62, -0.20), (-0.52, 0.12), (-0.58, -0.28), (-0.44, -0.32)],
             [(-0.36, 0.14), (-0.42, -0.32), (-0.38, -0.02), (-0.20, 0.16), (-0.08, 0.06),
@@ -642,12 +723,17 @@ class GlbBuilder:
              (0.82, -0.20), (0.92, 0.12), (0.86, -0.28), (1.02, -0.30)],
             [(1.22, 0.16), (1.14, -0.26), (1.26, -0.32), (1.40, -0.22)],
         ]
-        neon_r = collar_radius + 0.16
         for pts in strokes:
-            pts3d = [project_to_cylinder(lx, ly, 0.0, base_angle, neon_r, center_y) for lx, ly in pts]
-            self.add_tube_polyline(mat_idx, pts3d, radius=0.044, radial_segs=6)
-        dp = project_to_cylinder(1.26, 0.36, 0.0, base_angle, neon_r, center_y)
-        self.add_cylinder(mat_idx, dp, 0.06, 0.08, segs=8)
+            pts3d = [project_to_cylinder(lx, ly, 0.0, base_angle, logo_radius, center_y)
+                     for lx, ly in smooth_polyline(pts)]
+            self.add_tube_polyline(mat_idx, pts3d, radius=0.088, radial_segs=6)
+        dp = project_to_cylinder(1.28, 0.44, 0.0, base_angle, logo_radius, center_y)
+        self.add_cylinder(mat_idx, dp, 0.11, 0.20, segs=10)
+        # Two slim curved rails that carry the letters in front of the open gap
+        for rail_y in (-0.22, 0.06):
+            rail = [project_to_cylinder(-1.75 + k * 0.4, rail_y, -0.20, base_angle, logo_radius, center_y)
+                    for k in range(9)]
+            self.add_tube_polyline(back_mat_idx, rail, radius=0.028, radial_segs=5)
 
     def write_glb(self, out_path):
         bin_chunks = bytearray()
@@ -821,16 +907,20 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
                                 emissive=[0.95, 0.84, 0.58], double_sided=True,
                                 base_color_tex=tex_ceil, emissive_tex=tex_ceil)
     m_dark = b.add_material("DarkCollarMetal", [0.10, 0.11, 0.13, 1.0], metallic=0.58, roughness=0.40)
-    m_sanai_neon = b.add_material("SanAiRedNeon", [1.0, 0.23, 0.18, 1.0], metallic=0.08, roughness=0.2,
-                                  emissive=[1.0, 0.15, 0.10])
+    m_sanai_neon = b.add_material("SanAiRedNeon", [1.0, 0.27, 0.29, 1.0], metallic=0.08, roughness=0.2,
+                                  emissive=[1.0, 0.15, 0.20])
     m_belt = b.add_material("IlluminatedBelt", [1.0, 1.0, 1.0, 1.0], metallic=0.05, roughness=0.32,
                             emissive=[0.85, 0.82, 0.76], base_color_tex=tex_belt, emissive_tex=tex_belt)
-    m_lattice = b.add_material("LatticeAluminum", [0.93, 0.94, 0.94, 1.0], metallic=0.38, roughness=0.38)
-    m_neon_red = b.add_material("NeonTubeRed", [1.0, 0.20, 0.10, 1.0], metallic=0.0, roughness=0.25,
-                                emissive=[1.0, 0.18, 0.08])
-    m_diamond = b.add_material("MitsubishiThreeDiamond", [0.22, 0.18, 0.18, 1.0], metallic=0.45, roughness=0.40)
-    m_diamond_tube = b.add_material("ThreeDiamondGoldNeon", [1.0, 0.55, 0.12, 1.0], metallic=0.1, roughness=0.22,
-                                    emissive=[1.0, 0.48, 0.08])
+    m_lattice = b.add_material("LatticeWhite", [0.95, 0.94, 0.91, 1.0], metallic=0.05, roughness=0.55)
+    # Night colours of the tower are [ASSUMED]: the 1963 photo is black and white
+    m_neon_tube = b.add_material("NeonTubeWhite", [1.0, 0.97, 0.88, 1.0], metallic=0.0, roughness=0.25,
+                                 emissive=[1.0, 0.95, 0.82])
+    m_neon_panel = b.add_material("NeonPanelWhite", [0.72, 0.70, 0.64, 1.0], metallic=0.0, roughness=0.70,
+                                  emissive=[0.55, 0.51, 0.43])
+    m_diamond = b.add_material("MitsubishiThreeDiamond", [0.71, 0.19, 0.12, 1.0], metallic=0.05, roughness=0.55,
+                               emissive=[0.30, 0.04, 0.02])
+    m_diamond_bulb = b.add_material("ThreeDiamondLightPoints", [1.0, 0.30, 0.18, 1.0], metallic=0.0, roughness=0.30,
+                                    emissive=[1.0, 0.22, 0.12])
     m_rear_stone = b.add_material("RearWingStone", [0.92, 0.90, 0.86, 1.0], metallic=0.05, roughness=0.84,
                                   base_color_tex=tex_stone)
     m_ricoh_dial = b.add_material("RicohWatchDial", [0.96, 0.95, 0.92, 1.0], metallic=0.08, roughness=0.55,
@@ -1022,84 +1112,76 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
     for side in (-1.0, 1.0):
         b.add_box(m_dark, r_pt(0.10 + side * 0.96, 28.02, 4.26), (0.14, 0.14, 0.66), rot_y=r_ry)
 
-    # 4. Recessed Fluted San-ai Dark Collar + 3D Cursive Neon Logo + Textured Illuminated Belt
-    b.add_cylinder(m_dark, (0.0, 32.1, 0.0), 6.85, 2.2, segs=64)
-    flute_count = 72 if is_high else 36
-    for i in range(flute_count):
-        fa = (i / float(flute_count)) * math.pi * 2.0
-        b.add_box(m_dark, (math.sin(fa) * 6.875, 32.1, math.cos(fa) * 6.875), (0.055, 2.08, 0.08), rot_y=fa)
+    # 4. Shadow Gap with Radiating Struts + Bold San-ai Script + Textured Illuminated Belt
+    b.add_cylinder(m_dark, (0.0, 32.1, 0.0), 5.90, 2.2, segs=64)
+    b.add_cylinder(m_dark, (0.0, 33.18, 0.0), 7.23, 0.05, segs=64)
+    strut_r0, strut_y0, strut_r1, strut_y1 = 5.92, 31.30, 7.05, 32.98
+    for i in range(24):
+        fa = ((i + 0.5) / 24.0) * math.pi * 2.0
+        sf, cf = math.sin(fa), math.cos(fa)
+        b.add_tube_polyline(m_spandrel, [(sf * strut_r0, strut_y0, cf * strut_r0), (sf * strut_r1, strut_y1, cf * strut_r1)],
+                            radius=0.075, radial_segs=4)
+        b.add_box(m_spandrel, (sf * 6.545, 33.06, cf * 6.545), (0.13, 0.20, 1.29), rot_y=fa)
+    logo_radius, logo_offset = 6.95, -0.122
     for k in range(3):
-        a = k * (2.0 * math.pi / 3.0)
-        b.add_san_ai_neon_3d(m_sanai_neon, a, 6.85, 32.06)
+        a = k * (2.0 * math.pi / 3.0) + logo_offset
+        b.add_san_ai_script(m_sanai_neon, m_dark, a, logo_radius, 32.04)
 
-    b.add_cylinder(m_belt, (0.0, 34.15, 0.0), 7.36, 1.9, segs=64)
+    b.add_cylinder(m_belt, (0.0, 34.15, 0.0), 7.25, 1.9, segs=64)
     joint_count = 36 if is_high else 18
     for i in range(joint_count):
         ja = (i / float(joint_count)) * math.pi * 2.0
-        b.add_box(m_stainless, (math.sin(ja) * 7.372, 34.15, math.cos(ja) * 7.372), (0.028, 1.76, 0.026), rot_y=ja)
-    b.add_torus(m_stainless, 33.25, 7.405, 0.065, major_segs=64, tube_segs=6)
-    b.add_torus(m_stainless, 35.05, 7.405, 0.065, major_segs=64, tube_segs=6)
+        b.add_box(m_stainless, (math.sin(ja) * 7.262, 34.15, math.cos(ja) * 7.262), (0.028, 1.76, 0.026), rot_y=ja)
+    b.add_torus(m_stainless, 33.25, 7.295, 0.065, major_segs=64, tube_segs=6)
+    b.add_torus(m_stainless, 35.05, 7.295, 0.065, major_segs=64, tube_segs=6)
 
-    # 5. Main Roof Neon Tower (35.1 - 48.0 m): 1,296 Vertical Neon Tubes + Outer X-Lattice + Three-Diamonds
+    # 5. Main Roof Neon Tower (35.1 - 48.0 m): Lit Panels + Vertical Neon Tubes + Star-Cell Lattice + Three-Diamonds
     drum_bot, drum_top = 35.1, 47.9
     drum_h = drum_top - drum_bot
-    cols, rows = 36, 12
+    cols, rows = 48, 8
     row_h = drum_h / rows
     d_theta = (math.pi * 2.0) / cols
 
-    # Dark reflector backing drum
-    b.add_cylinder(m_dark, (0.0, drum_bot + drum_h * 0.5, 0.0), 7.06, drum_h, segs=48)
+    # Lit panel drum behind the tubes
+    b.add_cylinder(m_neon_panel, (0.0, drum_bot + drum_h * 0.5, 0.0), 6.92, drum_h, segs=48)
 
-    # Vertical 3D glass neon tubes (1,296 in high LOD; 432 in standard LOD)
+    # Vertical 3D glass neon tubes (3 per cell in high LOD; 1 per cell in standard LOD)
     tubes_per_cell = 3 if is_high else 1
     tube_segs = 6 if is_high else 5
     for r in range(rows):
         ty = drum_bot + (r + 0.5) * row_h
         for c in range(cols):
             for t_i in range(tubes_per_cell):
-                off = ((t_i - 1) * 0.28) if tubes_per_cell == 3 else 0.0
+                off = ((t_i - 1) * 0.27) if tubes_per_cell == 3 else 0.0
                 a = (c + 0.5 + off) * d_theta
-                b.add_cylinder(m_neon_red, (math.sin(a) * 7.22, ty, math.cos(a) * 7.22),
-                               0.036, row_h * 0.90, segs=tube_segs, open_ended=True)
-
-    # HV Neon Transformer Boxes on inner structural frame (F-10)
-    for r in range(0, rows, 2):
-        ty = drum_bot + (r + 0.5) * row_h
-        for c in range(0, cols, 3):
-            a = c * d_theta
-            b.add_box(m_dark, (math.sin(a) * 6.92, ty, math.cos(a) * 6.92), (0.34, 0.26, 0.22), rot_y=a)
+                b.add_cylinder(m_neon_tube, (math.sin(a) * 7.06, ty, math.cos(a) * 7.06),
+                               0.036, row_h * 0.84, segs=tube_segs, open_ended=True)
 
     for c in range(cols):
         a = c * d_theta
-        b.add_box(m_lattice, (math.sin(a) * 7.32, drum_bot + drum_h * 0.5, math.cos(a) * 7.32),
-                  (0.092, drum_h + 0.12, 0.42), rot_y=a)
+        b.add_box(m_lattice, (math.sin(a) * 7.19, drum_bot + drum_h * 0.5, math.cos(a) * 7.19),
+                  (0.055, drum_h + 0.08, 0.30), rot_y=a)
 
     for r in range(rows + 1):
-        b.add_torus(m_lattice, drum_bot + r * row_h, 7.46, 0.06, major_segs=72, tube_segs=6)
+        b.add_torus(m_lattice, drum_bot + r * row_h, 7.33, 0.05, major_segs=96, tube_segs=6)
 
-    outer_w = 2.0 * 7.46 * math.tan(d_theta * 0.5)
-    diag_len = math.hypot(outer_w * 0.92, row_h * 0.92)
-    diag_ang = math.atan2(row_h, outer_w)
+    # White star cells: each cell rises to a tip beyond the frame plane
+    lattice_radius, star_depth = 7.33, 0.24
     for r in range(rows):
         y = drum_bot + (r + 0.5) * row_h
         for c in range(cols):
-            a = (c + 0.5) * d_theta
-            px, pz = math.sin(a) * 7.40, math.cos(a) * 7.40
-            b.add_box(m_lattice, (px, y, pz), (diag_len, 0.040, 0.22), rot_y=a, rot_z=diag_ang)
-            b.add_box(m_lattice, (px, y, pz), (diag_len, 0.040, 0.22), rot_y=a, rot_z=-diag_ang)
-            b.add_box(m_lattice, (px, y, pz), (0.038, row_h * 0.94, 0.18), rot_y=a)
-            b.add_box(m_lattice, (px, y, pz), (outer_w * 0.94, 0.038, 0.18), rot_y=a)
+            b.add_star_cell(m_lattice, (c + 0.5) * d_theta, lattice_radius * math.cos(d_theta * 0.5), y,
+                            2.0 * lattice_radius * math.sin(d_theta * 0.5), row_h, star_depth)
 
-    # 3-Face Curved Mitsubishi Three-Diamonds + Parallel 3D Neon Tubes (99 tubes in high, 45 in standard)
-    diamond_tubes = 11 if is_high else 5
+    # 3-Face Curved Mitsubishi Three-Diamonds covered with round light points
     for k in range(3):
         a = k * (2.0 * math.pi / 3.0)
-        b.add_curved_three_diamond(m_diamond, a, 7.56, 43.75, length=3.38, half_w=1.12, depth=0.34,
-                                   tube_mat_idx=m_diamond_tube, tubes_per_arm=diamond_tubes)
+        b.add_curved_three_diamond(m_diamond, a, 7.62, 43.5, length=3.80, half_w=1.10, depth=0.20,
+                                   bulb_mat_idx=m_diamond_bulb, bulb_pitch=0.15)
 
-    # 6. Rooftop Spiderweb Truss Deck, Caged Maintenance Ladder, Lightning Mast & Window-Cleaning Gondola
-    b.add_cylinder(m_dark, (0.0, 47.22, 0.0), 7.06, 0.22, segs=64)
-    b.add_torus(m_lattice, 47.92, 7.38, 0.14, major_segs=72, tube_segs=8)
+    # 6. Rooftop Spiderweb Truss Deck & Low Roof Rod (clean crown line as in the 1963 / 1964 photos)
+    b.add_cylinder(m_dark, (0.0, 47.22, 0.0), 6.90, 0.22, segs=64)
+    b.add_torus(m_lattice, 47.92, 7.26, 0.14, major_segs=72, tube_segs=8)
     b.add_torus(m_lattice, 47.90, 5.85, 0.095, major_segs=56, tube_segs=6)
     b.add_torus(m_lattice, 47.90, 4.15, 0.105, major_segs=48, tube_segs=6)
     b.add_torus(m_lattice, 47.94, 2.20, 0.16, major_segs=36, tube_segs=8)
@@ -1108,23 +1190,8 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
         b.add_box(m_lattice, (0.0, 47.92, 0.0), (4.3, 0.20, 0.18), rot_y=ang)
     for i in range(24):
         a = (i / 24.0) * math.pi * 2.0
-        b.add_box(m_lattice, (math.sin(a) * 4.76, 47.90, math.cos(a) * 4.76), (0.16, 0.28, 5.23), rot_y=a)
-
-    b.add_torus(m_stainless, 48.50, 7.24, 0.032, major_segs=48, tube_segs=6)
-    b.add_torus(m_stainless, 49.00, 7.24, 0.032, major_segs=48, tube_segs=6)
-    for i in range(6):
-        a = (i / 6.0) * math.pi * 2.0 + math.pi / 6.0
-        b.add_box(m_spandrel, (math.sin(a) * 6.81, 48.52, math.cos(a) * 6.81), (0.24, 1.05, 0.24), rot_y=a)
-    b.add_cylinder(m_stainless, (0.0, 49.3, 0.0), 0.07, 2.6, segs=12)
-
-    # Suspended Window-Cleaning Gondola & Hoist Cables (F-13) parked at +30 deg, y = 30.8 m (matching Web viewer)
-    g_ang = math.pi / 6.0
-    gx, gz = math.sin(g_ang) * 7.82, math.cos(g_ang) * 7.82
-    b.add_box(m_spandrel, (gx, 30.8, gz), (2.20, 1.02, 0.72), rot_y=g_ang)
-    for off in (-0.95, 0.95):
-        cx = gx + math.cos(g_ang) * off
-        cz = gz - math.sin(g_ang) * off
-        b.add_cylinder(m_stainless, (cx, 39.855, cz), 0.015, 17.09, segs=5)
+        b.add_box(m_lattice, (math.sin(a) * 4.73, 47.90, math.cos(a) * 4.73), (0.16, 0.28, 5.06), rot_y=a)
+    b.add_cylinder(m_stainless, (0.0, 48.45, 0.0), 0.06, 0.9, segs=12)
 
     size_bytes, vert_count, tex_count = b.write_glb(out_path)
     print(

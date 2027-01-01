@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { DIM } from '../constants.js';
-import { createCurvedThreeDiamondGroup } from '../core/geometry.js';
+import { createCurvedThreeDiamondGroup, createStarCellGeometry } from '../core/geometry.js';
 
 export function buildNeonTower(materials) {
   const root = new THREE.Group();
   root.name = 'MitsubishiNeonTower';
 
   const drumH = DIM.TOWER_TOP - DIM.TOWER_BOTTOM;
-  const cols = DIM.TOWER_COLS; // 36
-  const rows = DIM.TOWER_ROWS; // 12
-  const totalCells = cols * rows; // 432
+  const cols = DIM.TOWER_COLS; // 48
+  const rows = DIM.TOWER_ROWS; // 8
+  const totalCells = cols * rows; // 384
   const tubesPerCell = 3;
-  const totalTubes = totalCells * tubesPerCell; // 1,296
+  const totalTubes = totalCells * tubesPerCell; // 1,152 [ASSUMED: 3 per cell]
   const rowH = drumH / rows;
   const dTheta = (Math.PI * 2) / cols;
 
@@ -23,7 +23,7 @@ export function buildNeonTower(materials) {
   coreDrum.position.y = DIM.TOWER_BOTTOM + drumH / 2;
   root.add(coreDrum);
 
-  // 2. Backlit Reflector Bays (432 addressable curved reflector panels)
+  // 2. Backlit Reflector Bays (one addressable reflector panel per lattice cell)
   const cellW = 2 * DIM.TOWER_INNER_RADIUS * Math.tan(dTheta / 2) * 0.94;
   const reflectorGeo = new THREE.BoxGeometry(cellW, rowH * 0.90, 0.06);
   const reflectorMat = new THREE.MeshBasicMaterial({
@@ -32,7 +32,7 @@ export function buildNeonTower(materials) {
   });
   const reflectorInst = new THREE.InstancedMesh(reflectorGeo, reflectorMat, totalCells);
 
-  // 3. 1,296 Individual 3D Vertical Glass Neon Tubes (3 tubes per cell)
+  // 3. Vertical glass neon tubes: the 1963 photo shows vertical streaks of light behind the lattice
   const tubeGeo = new THREE.CylinderGeometry(0.036, 0.036, rowH * 0.84, 6);
   const tubeMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
@@ -83,7 +83,7 @@ export function buildNeonTower(materials) {
   root.add(reflectorInst, tubeInst);
 
   // 3b. F-09: Neon Tube Physical Hardware — Electrode Rubber Boots, Porcelain Insulators & Y-Clips
-  //     (all InstancedMesh so 7,776 hardware micro-parts cost only 3 draw calls!)
+  //     (all InstancedMesh so all hardware micro-parts cost only 3 draw calls)
   const porcelainMat = new THREE.MeshStandardMaterial({
     color: 0xe6e4dc,
     roughness: 0.22,
@@ -142,7 +142,7 @@ export function buildNeonTower(materials) {
 
   // 3c. F-10: High-Voltage Neon Transformer Boxes & Electrical Conduits behind reflector bays
   const xfCols = 12;
-  const xfRows = 6;
+  const xfRows = rows / 2;
   const xfGeo = new THREE.BoxGeometry(0.34, 0.26, 0.08);
   const xfInst = new THREE.InstancedMesh(xfGeo, materials.darkMetal, xfCols * xfRows);
   const conduitVGeo = new THREE.CylinderGeometry(0.028, 0.028, drumH, 6);
@@ -161,7 +161,7 @@ export function buildNeonTower(materials) {
 
     for (let j = 0; j < xfRows; j++) {
       const y = DIM.TOWER_BOTTOM + (j * 2 + 1.0) * rowH;
-      // Centered at r = 6.975 m (depth 0.08 m => [6.935, 7.015] m), clearing coreDrum (6.92 m) and reflector (7.03 m) by 1.5 cm each
+      // Sits in the 11 cm slot between coreDrum and reflector, 1.5 cm clear of each
       dummy.position.set(sA * (DIM.TOWER_INNER_RADIUS - 0.085), y, cA * (DIM.TOWER_INNER_RADIUS - 0.085));
       dummy.rotation.set(0, a, 0);
       dummy.updateMatrix();
@@ -181,9 +181,14 @@ export function buildNeonTower(materials) {
     root.add(ring);
   }
 
-  // 4. Deep 3D White-Painted Aluminum X-Lattice Louver Grid (36 cols x 12 rows)
-  const vRibGeo = new THREE.BoxGeometry(0.092, drumH + 0.12, 0.42);
-  const vRibInst = new THREE.InstancedMesh(vRibGeo, materials.latticeAluminum, cols);
+  // 4. White lattice of star cells: each cell rises to a tip beyond the frame plane (Jan 1963 / Oct 1964 photos)
+  const latticeMat = materials.latticeAluminum.clone();
+  latticeMat.color.setHex(0xf3f1ea);
+  latticeMat.metalness = 0.05;
+  latticeMat.roughness = 0.55;
+
+  const vRibGeo = new THREE.BoxGeometry(0.055, drumH + 0.08, 0.30);
+  const vRibInst = new THREE.InstancedMesh(vRibGeo, latticeMat, cols);
   for (let c = 0; c < cols; c++) {
     const a = c * dTheta;
     dummy.position.set(
@@ -201,79 +206,49 @@ export function buildNeonTower(materials) {
   root.add(vRibInst);
 
   const hRingShape = new THREE.Shape();
-  hRingShape.absarc(0, 0, DIM.TOWER_LATTICE_RADIUS + 0.04, 0, Math.PI * 2, false);
+  hRingShape.absarc(0, 0, DIM.TOWER_LATTICE_RADIUS + 0.03, 0, Math.PI * 2, false);
   const hRingHole = new THREE.Path();
-  hRingHole.absarc(0, 0, DIM.TOWER_LATTICE_RADIUS - 0.32, 0, Math.PI * 2, true);
+  hRingHole.absarc(0, 0, DIM.TOWER_LATTICE_RADIUS - 0.28, 0, Math.PI * 2, true);
   hRingShape.holes.push(hRingHole);
   const hRingGeo = new THREE.ExtrudeGeometry(hRingShape, {
-    depth: 0.075,
+    depth: 0.07,
     bevelEnabled: false,
-    curveSegments: 72,
+    curveSegments: 96,
   });
   hRingGeo.rotateX(Math.PI / 2);
 
   for (let r = 0; r <= rows; r++) {
-    const y = DIM.TOWER_BOTTOM + r * rowH;
-    const ring = new THREE.Mesh(hRingGeo, materials.latticeAluminum);
-    ring.position.y = y + 0.038;
+    const ring = new THREE.Mesh(hRingGeo, latticeMat);
+    ring.position.y = DIM.TOWER_BOTTOM + r * rowH + 0.035;
     ring.castShadow = true;
     root.add(ring);
   }
 
-  const outerCellW = 2 * DIM.TOWER_LATTICE_RADIUS * Math.tan(dTheta / 2);
-  const diagLen = Math.hypot(outerCellW * 0.92, rowH * 0.92);
-  const diagAngle = Math.atan2(rowH, outerCellW);
-
-  const diagGeo = new THREE.BoxGeometry(diagLen, 0.040, 0.22);
-  const subVGeo = new THREE.BoxGeometry(0.038, rowH * 0.94, 0.18);
-  const subHGeo = new THREE.BoxGeometry(outerCellW * 0.94, 0.038, 0.18);
-  const hubGeo = new THREE.CylinderGeometry(0.075, 0.11, 0.14, 4);
-  hubGeo.rotateX(Math.PI / 2);
-
-  const diagAInst = new THREE.InstancedMesh(diagGeo, materials.latticeAluminum, totalCells);
-  const diagBInst = new THREE.InstancedMesh(diagGeo, materials.latticeAluminum, totalCells);
-  const subVInst = new THREE.InstancedMesh(subVGeo, materials.latticeAluminum, totalCells);
-  const subHInst = new THREE.InstancedMesh(subHGeo, materials.latticeAluminum, totalCells);
-  const hubInst = new THREE.InstancedMesh(hubGeo, materials.latticeAluminum, totalCells);
-
+  const cellPlaneR = DIM.TOWER_LATTICE_RADIUS * Math.cos(dTheta / 2);
+  const starInst = new THREE.InstancedMesh(
+    createStarCellGeometry({
+      width: 2 * DIM.TOWER_LATTICE_RADIUS * Math.sin(dTheta / 2),
+      height: rowH,
+      tipDepth: DIM.TOWER_STAR_DEPTH,
+    }),
+    latticeMat,
+    totalCells
+  );
   cellIdx = 0;
   for (let r = 0; r < rows; r++) {
     const y = DIM.TOWER_BOTTOM + (r + 0.5) * rowH;
     for (let c = 0; c < cols; c++) {
       const a = (c + 0.5) * dTheta;
-      const px = Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.06);
-      const pz = Math.cos(a) * (DIM.TOWER_LATTICE_RADIUS - 0.06);
-
-      dummy.position.set(px, y, pz);
-      dummy.rotation.set(0, a, diagAngle, 'YXZ');
+      dummy.position.set(Math.sin(a) * cellPlaneR, y, Math.cos(a) * cellPlaneR);
+      dummy.rotation.set(0, a, 0);
       dummy.updateMatrix();
-      diagAInst.setMatrixAt(cellIdx, dummy.matrix);
-
-      dummy.rotation.set(0, a, -diagAngle, 'YXZ');
-      dummy.updateMatrix();
-      diagBInst.setMatrixAt(cellIdx, dummy.matrix);
-
-      dummy.rotation.set(0, a, 0, 'YXZ');
-      dummy.updateMatrix();
-      subVInst.setMatrixAt(cellIdx, dummy.matrix);
-      subHInst.setMatrixAt(cellIdx, dummy.matrix);
-
-      dummy.position.set(
-        Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.02),
-        y,
-        Math.cos(a) * (DIM.TOWER_LATTICE_RADIUS - 0.02)
-      );
-      dummy.rotation.set(0, a, Math.PI / 4, 'YXZ');
-      dummy.updateMatrix();
-      hubInst.setMatrixAt(cellIdx, dummy.matrix);
-
-      cellIdx++;
+      starInst.setMatrixAt(cellIdx++, dummy.matrix);
     }
   }
-  [diagAInst, diagBInst, subVInst, subHInst, hubInst].forEach((inst) => {
-    inst.instanceMatrix.needsUpdate = true;
-    root.add(inst);
-  });
+  starInst.instanceMatrix.needsUpdate = true;
+  starInst.castShadow = true;
+  starInst.receiveShadow = true;
+  root.add(starInst);
 
   // 5. 3x Cylindrically-Wrapped Mitsubishi Three-Diamond at 120 deg intervals
   // 3-face x 3-arm fully independent materials (F-14)
@@ -283,11 +258,11 @@ export function buildNeonTower(materials) {
     const angle = DIM.DIAMOND_BASE_ANGLES[fIdx];
     const armFaceMats = [0, 1, 2].map(() => materials.diamondFaceMat.clone());
     const armTubeMats = [0, 1, 2].map(() => new THREE.MeshStandardMaterial({
-      color: 0xffb84d,
-      emissive: new THREE.Color(0xff9818),
-      emissiveIntensity: 2.8,
-      roughness: 0.16,
-      metalness: 0.06,
+      color: 0xb5301f,
+      emissive: new THREE.Color(0xff3a1e),
+      emissiveIntensity: 2.2,
+      roughness: 0.3,
+      metalness: 0.0,
     }));
     faceArmFaceMats.push(armFaceMats);
     faceArmTubeMats.push(armTubeMats);
@@ -304,6 +279,7 @@ export function buildNeonTower(materials) {
       faceMat: materials.diamondFaceMat,
       armFaceMats,
       armTubeMats,
+      bulbPitch: DIM.DIAMOND_BULB_PITCH,
     });
     root.add(dGroup);
   }
@@ -374,45 +350,26 @@ export function buildNeonTower(materials) {
     root.add(hubCross);
   }
 
-  // Perimeter maintenance railing posts & double rails
-  for (const railY of [DIM.TOWER_CROWN_TOP + 0.50, DIM.TOWER_CROWN_TOP + 1.00]) {
-    const railRing = new THREE.Mesh(
-      new THREE.TorusGeometry(DIM.TOWER_LATTICE_RADIUS - 0.22, 0.032, 6, 48),
-      materials.stainless
-    );
-    railRing.rotation.x = Math.PI / 2;
-    railRing.position.y = railY;
-    root.add(railRing);
-  }
-
-  const postGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.00, 6);
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const post = new THREE.Mesh(postGeo, materials.stainless);
-    post.position.set(
-      Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.22),
-      DIM.TOWER_CROWN_TOP + 0.50,
-      Math.cos(a) * (DIM.TOWER_LATTICE_RADIUS - 0.22)
-    );
-    root.add(post);
-  }
-
-  // 6 Perimeter gondola davit stanchions (front-right i=0 is a twin-arm rig anchoring gondola cables)
+  // Gondola davits. The photos show a clean crown line, so five stay folded below the rim;
+  // the front-right twin rig (i = 0) only appears together with the gondola.
   const davitBaseGeo = new THREE.BoxGeometry(0.24, 1.05, 0.24);
   const davitArmGeo = new THREE.BoxGeometry(0.12, 0.12, 1.24);
   const gondolaHalfSpan = 2.10 / 2 - 0.04; // Matches cable X = +/-1.01 m
+  let gondolaDavit = null;
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
     const davit = new THREE.Group();
+    const davitR = i === 0 ? DIM.TOWER_LATTICE_RADIUS - 0.52 : 5.0;
     davit.position.set(
-      Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.65),
-      DIM.TOWER_CROWN_TOP,
-      Math.cos(a) * (DIM.TOWER_LATTICE_RADIUS - 0.65)
+      Math.sin(a) * davitR,
+      i === 0 ? DIM.TOWER_CROWN_TOP : DIM.TOWER_CROWN_TOP - 0.66,
+      Math.cos(a) * davitR
     );
     davit.rotation.y = a;
 
     if (i === 0) {
-      // Twin davit arms extending to r = TOWER_LATTICE_RADIUS + 0.50 (7.96 m) to anchor both cables
+      gondolaDavit = davit;
+      // Twin davit arms extending to r = 7.96 m to anchor both cables
       for (const sx of [-gondolaHalfSpan, gondolaHalfSpan]) {
         const stand = new THREE.Mesh(davitBaseGeo, materials.spandrelMat);
         stand.position.set(sx, 0.52, 0);
@@ -425,9 +382,10 @@ export function buildNeonTower(materials) {
       davit.add(tieBar);
     } else {
       const stand = new THREE.Mesh(davitBaseGeo, materials.spandrelMat);
-      stand.position.y = 0.52;
+      stand.scale.y = 0.5;
+      stand.position.y = 0.26;
       const arm = new THREE.Mesh(davitArmGeo, materials.stainless);
-      arm.position.set(0, 1.02, 0.53);
+      arm.position.set(0, 0.56, 0.53);
       davit.add(stand, arm);
     }
     root.add(davit);
@@ -436,7 +394,7 @@ export function buildNeonTower(materials) {
   // 6e. F-13: Suspended Window-Cleaning Gondola & Dynamic Suspension Cables (Ginza front-right twin davit, 30 deg)
   const gondolaAngle = Math.PI / 6;
   // r = 7.86 m keeps rubber guide rollers (r_inner = 7.305 m) cleanly clear of mullion noses (7.293 m)
-  const gondolaRadius = DIM.TOWER_LATTICE_RADIUS + 0.40;
+  const gondolaRadius = 7.86;
   const gondolaAnchorY = DIM.TOWER_CROWN_TOP + 1.02;
   const gondolaRig = new THREE.Group();
   gondolaRig.position.set(
@@ -509,7 +467,13 @@ export function buildNeonTower(materials) {
     cableR.scale.set(1, cableLen, 1);
     cableR.position.set(gW / 2 - 0.04, cableMidY, 0);
   }
-  setGondolaHeight(30.8); // Default parked flush near 9F eaves (31.0 m)
+
+  function setGondolaVisible(visible) {
+    gondolaRig.visible = visible;
+    gondolaDavit.visible = visible;
+  }
+  setGondolaHeight(1.6);
+  setGondolaVisible(false); // Only documented for the opening ceremony
 
   // Central lightning rod / antenna mast
   const mastH = DIM.ANTENNA_TOP - DIM.TOWER_CROWN_TOP;
@@ -534,7 +498,7 @@ export function buildNeonTower(materials) {
   const jboxGeo = new THREE.BoxGeometry(0.32, 0.36, 0.18);
   for (const ang of [Math.PI * 0.72, Math.PI * 1.18]) {
     const cabGroup = new THREE.Group();
-    cabGroup.position.set(Math.sin(ang) * 4.85, DIM.TOWER_CROWN_TOP - 0.06, Math.cos(ang) * 4.85);
+    cabGroup.position.set(Math.sin(ang) * 4.85, DIM.TOWER_CROWN_TOP - 0.67, Math.cos(ang) * 4.85);
     cabGroup.rotation.y = ang + Math.PI;
     const cab = new THREE.Mesh(panelGeo, materials.spandrelMat);
     cab.position.y = 0.66;
@@ -546,17 +510,18 @@ export function buildNeonTower(materials) {
     root.add(cabGroup);
   }
 
-  // 6c. F-11: Rear-Side Caged Vertical Maintenance Ladder (35.1 m -> 48.8 m)
+  // 6c. F-11: Rear-Side Caged Vertical Maintenance Ladder (35.1 m -> crown)
   const ladderAngle = Math.PI * 0.88; // Rear service-tower side, unobtrusive from Ginza 4-chome front
+  const ladderR = DIM.TOWER_LATTICE_RADIUS + DIM.TOWER_STAR_DEPTH + 0.20;
   const ladderGroup = new THREE.Group();
   ladderGroup.position.set(
-    Math.sin(ladderAngle) * (DIM.TOWER_LATTICE_RADIUS + 0.16),
+    Math.sin(ladderAngle) * ladderR,
     DIM.TOWER_BOTTOM,
-    Math.cos(ladderAngle) * (DIM.TOWER_LATTICE_RADIUS + 0.16)
+    Math.cos(ladderAngle) * ladderR
   );
   ladderGroup.rotation.y = ladderAngle;
 
-  const ladderH = (DIM.TOWER_CROWN_TOP + 0.85) - DIM.TOWER_BOTTOM;
+  const ladderH = (DIM.TOWER_CROWN_TOP + 0.05) - DIM.TOWER_BOTTOM;
   const railSideGeo = new THREE.CylinderGeometry(0.022, 0.022, ladderH, 6);
   for (const sx of [-0.22, 0.22]) {
     const sideRail = new THREE.Mesh(railSideGeo, materials.stainless);
@@ -615,23 +580,24 @@ export function buildNeonTower(materials) {
     root.add(prong);
   }
   // 4 perimeter lightning rods + vertical copper down-conductors along outer truss
-  const perimRodGeo = new THREE.CylinderGeometry(0.012, 0.022, 1.25, 6);
+  const perimRodGeo = new THREE.CylinderGeometry(0.012, 0.022, 0.45, 6);
   const downWireGeo = new THREE.CylinderGeometry(0.010, 0.010, drumH + 0.6, 5);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
     const rRod = DIM.TOWER_LATTICE_RADIUS - 0.22;
     const rod = new THREE.Mesh(perimRodGeo, copperMat);
-    rod.position.set(Math.sin(a) * rRod, DIM.TOWER_CROWN_TOP + 1.55, Math.cos(a) * rRod);
+    rod.position.set(Math.sin(a) * rRod, DIM.TOWER_CROWN_TOP + 0.20, Math.cos(a) * rRod);
     const tip = new THREE.Mesh(prongGeo, copperMat);
     tip.scale.setScalar(0.65);
-    tip.position.set(Math.sin(a) * rRod, DIM.TOWER_CROWN_TOP + 2.24, Math.cos(a) * rRod);
+    tip.position.set(Math.sin(a) * rRod, DIM.TOWER_CROWN_TOP + 0.52, Math.cos(a) * rRod);
     const wire = new THREE.Mesh(downWireGeo, copperMat);
     wire.position.set(Math.sin(a) * (DIM.TOWER_LATTICE_RADIUS - 0.16), DIM.TOWER_BOTTOM + drumH / 2 + 0.2, Math.cos(a) * (DIM.TOWER_LATTICE_RADIUS - 0.16));
     root.add(rod, tip, wire);
   }
 
-  const towerLight = new THREE.PointLight(0xff4422, 32.0, 40, 1.5);
-  towerLight.position.set(0, 41.5, 9.8);
+  // Spill onto the building and ground. Kept well clear of the lattice so it makes no hot spot there.
+  const towerLight = new THREE.PointLight(0xfff0d8, 32.0, 46, 1.5);
+  towerLight.position.set(0, 40.5, 17.0);
   root.add(towerLight);
 
   const tmpTubeColor = new THREE.Color();
@@ -668,12 +634,10 @@ export function buildNeonTower(materials) {
         const f = (armsForFace[i] ?? 1.0) * fScale;
         const lit = emissiveIntensity * f;
         fMats[i].emissive.setHex(hexColor);
-        fMats[i].emissiveIntensity = lit * 0.85;
-        fMats[i].color.setHex(lit > 0.08 ? hexColor : 0x201c1c);
+        fMats[i].emissiveIntensity = lit * 0.16;
 
         tMats[i].emissive.setHex(hexColor);
         tMats[i].emissiveIntensity = lit * 1.05;
-        tMats[i].color.setHex(lit > 0.08 ? hexColor : 0x282a30);
       }
     }
   }
@@ -681,6 +645,9 @@ export function buildNeonTower(materials) {
   function setTowerSpill(hexColor, intensity) {
     towerLight.color.setHex(hexColor);
     towerLight.intensity = intensity * 24.0;
+    // Light from the panels scatters along the white fins
+    latticeMat.emissive.setHex(hexColor);
+    latticeMat.emissiveIntensity = intensity * 0.02;
   }
 
   function setBeacon(on) {
@@ -697,5 +664,6 @@ export function buildNeonTower(materials) {
     setTowerSpill,
     setBeacon,
     setGondolaHeight,
+    setGondolaVisible,
   };
 }

@@ -5,7 +5,7 @@ export const DIM = {
   // Overall heights
   BUILDING_HEIGHT: 31.0,       // Top of 9F eaves (old 100-shaku limit)
   TOTAL_HEIGHT: 48.0,          // Top of roof neon tower crown
-  ANTENNA_TOP: 50.6,           // Roof lightning rod / mast tip
+  ANTENNA_TOP: 48.9,           // Low roof rod: no tall mast is visible above the crown in the Jan 1963 / Oct 1964 photos
 
   // Glass cylinder (1F - 9F)
   CYL_RADIUS: 7.10,            // Outer radius (diameter 14.2 m)
@@ -30,34 +30,38 @@ export const DIM = {
   SLAB_THICKNESS: 0.34,
   SPANDREL_HEIGHT: 0.52,
 
-  // Recessed San-ai dark collar (31.0 m - 33.2 m)
+  // Open shadow gap under the overhanging belt, carried by radiating steel struts (31.0 m - 33.2 m)
   COLLAR_BOTTOM: 31.0,
   COLLAR_TOP: 33.2,
-  COLLAR_RADIUS: 6.85,
+  COLLAR_RADIUS: 5.90,         // Dark inner drum deep inside the gap [ASSUMED depth]
+  LOGO_RADIUS: 6.95,           // "San-ai" script stands free in front of the gap
+  LOGO_OFFSET: -0.122,         // Crossing-side script sits ~7 deg left of the Three-Diamond axis
 
   // Illuminated advertisement belt (33.2 m - 35.1 m)
   BELT_BOTTOM: 33.2,
   BELT_TOP: 35.1,
-  BELT_RADIUS: 7.36,
+  BELT_RADIUS: 7.25,           // Slightly inside the lattice (measured on the Jan 1963 photo)
 
   // Main roof lattice neon tower (35.1 m - 48.0 m)
   TOWER_BOTTOM: 35.1,
   TOWER_TOP: 47.9,
   TOWER_CROWN_TOP: 48.0,
-  TOWER_INNER_RADIUS: 7.06,    // Back reflector behind vertical neon tubes
-  TOWER_TUBE_RADIUS: 7.22,     // 3D vertical glass neon tube ring
-  TOWER_LATTICE_RADIUS: 7.46,  // Outer 3D aluminum X-lattice radius (diameter 14.92 m)
-  TOWER_COLS: 36,              // 36 columns around 360 deg (10 deg each)
-  TOWER_ROWS: 12,              // 12 vertical rows (~1.067 m each)
+  TOWER_INNER_RADIUS: 6.92,    // Back reflector behind vertical neon tubes
+  TOWER_TUBE_RADIUS: 7.06,     // 3D vertical glass neon tube ring
+  TOWER_LATTICE_RADIUS: 7.33,  // Cell frame plane of the white lattice
+  TOWER_STAR_DEPTH: 0.24,      // Each cell's star rises this far beyond the frame plane
+  TOWER_COLS: 48,              // 48 columns (7.5 deg each, 2 per glass bay), counted on the Jan 1963 photo
+  TOWER_ROWS: 8,               // 8 rows (1.6 m each), counted on the Jan 1963 and Oct 1964 photos
 
   // Mitsubishi Three-Diamond (スリーダイヤ) mounted on 3 faces (120 deg apart)
-  DIAMOND_RADIUS: 7.56,        // Cylindrically wrapped proud of the outer lattice
+  DIAMOND_RADIUS: 7.62,        // Cylindrically wrapped, just clear of the lattice star tips (7.57 m)
   DIAMOND_FACES: 3,            // 3 faces at 120 deg intervals
   DIAMOND_BASE_ANGLES: [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3],
-  DIAMOND_CENTER_Y: 43.75,     // Hub height matching upper-drum placement in photos
-  DIAMOND_LENGTH: 3.38,        // Length of each rhombus from hub to tip
-  DIAMOND_HALF_W: 1.12,        // Half-width of each rhombus (true 60/120 deg proportion)
-  DIAMOND_DEPTH: 0.34,
+  DIAMOND_CENTER_Y: 43.5,      // Hub height (measured on the Jan 1963 photo)
+  DIAMOND_LENGTH: 3.80,        // Length of each rhombus from hub to tip (measured)
+  DIAMOND_HALF_W: 1.10,        // Half-width of each rhombus (true 60/120 deg proportion)
+  DIAMOND_DEPTH: 0.20,
+  DIAMOND_BULB_PITCH: 0.15,    // Honeycomb pitch of the round light points on each face
 
   // Symmetrical 4-Story Folding-Screen Wing Walls ("屏風を後ろに半開き・4階まで届く" per official 60th-anniv book)
   WING_ANGLE: 0.52,            // 30 deg swept-back angle matching aerial photo (4.pdf)
@@ -74,10 +78,22 @@ export const DIM = {
   REAR_WING_ROT_Y: 0.28,       // +16 deg angled toward Ginza 4-chome / Harumi-dori
 };
 
+// Jan 1963 belt wording: one run of condensed black capitals, one letter every 7.4 deg, then blank lit panels.
+// Azimuth in degrees of each word's first letter (0 = Three-Diamond axis facing the crossing, + = viewer's right).
+export const BELT_TEXT_1963 = {
+  pitchDeg: 7.4,
+  words: [
+    { text: 'MITSUBISHI', startDeg: -144.6 },
+    { text: 'ELECTRIC', startDeg: -63.0 },
+    { text: 'MFG', startDeg: 4.0 },
+    { text: 'CO', startDeg: 33.0 },
+  ],
+};
+
 export const BELT_PRESETS = {
   english1963: {
     id: 'english1963',
-    label: '1963 開館期 (MITSUBISHI ELECTRIC MFG. CO.)',
+    label: '1963 開館期 (MITSUBISHI ELECTRIC MFG CO)',
     style: 'english1963',
   },
   hiragana1963: {
@@ -189,6 +205,7 @@ export const TIME_PRESETS = {
 };
 
 export const NEON_MODES = {
+  photo1963: { id: 'photo1963', label: '1963 写真の姿（白い光・赤いマーク／夜の色は推定）' },
   auto: { id: 'auto', label: '電子頭脳オートプログラム' },
   opening1963: { id: 'opening1963', label: '1963.1.13 開館点灯式シーケンス' },
   fullRed: { id: 'fullRed', label: '全面深紅＋黄金スリーダイヤ' },

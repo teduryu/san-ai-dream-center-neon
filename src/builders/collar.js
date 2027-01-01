@@ -1,79 +1,82 @@
 import * as THREE from 'three';
 import { DIM } from '../constants.js';
-import { createSanAiNeonLogo3D } from '../core/geometry.js';
+import { createSanAiScriptLogo } from '../core/geometry.js';
 import { createBeltChannelTextures } from '../core/materials.js';
 
 export function buildCollarAndBelt(materials) {
   const root = new THREE.Group();
   root.name = 'CollarAndBelt';
 
-  // 1. Recessed dark fluted San-ai collar (31.0 m - 33.2 m)
+  // 1. Shadow gap between the 9F roof and the overhanging belt (31.0 m - 33.2 m)
   const collarH = DIM.COLLAR_TOP - DIM.COLLAR_BOTTOM;
   const collarCenterY = DIM.COLLAR_BOTTOM + collarH / 2;
+  const dummy = new THREE.Object3D();
 
-  const collarGeo = new THREE.CylinderGeometry(
-    DIM.COLLAR_RADIUS,
-    DIM.COLLAR_RADIUS,
-    collarH,
-    64
+  // Matte near-black so the gap reads as shadow by day and night
+  const gapMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.95, metalness: 0.0 });
+  const collarMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(DIM.COLLAR_RADIUS, DIM.COLLAR_RADIUS, collarH, 64),
+    gapMat
   );
-  const collarMesh = new THREE.Mesh(collarGeo, materials.darkMetal);
   collarMesh.position.y = collarCenterY;
   collarMesh.castShadow = true;
   root.add(collarMesh);
 
-  // 72 vertical dark fluted architectural ribs around the collar (seen in Photo 1)
-  const fluteCount = 72;
-  const fluteGeo = new THREE.BoxGeometry(0.055, collarH - 0.12, 0.08);
-  const fluteInst = new THREE.InstancedMesh(fluteGeo, materials.darkMetal, fluteCount);
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < fluteCount; i++) {
-    const a = (i / fluteCount) * Math.PI * 2;
-    dummy.position.set(
-      Math.sin(a) * (DIM.COLLAR_RADIUS + 0.025),
-      collarCenterY,
-      Math.cos(a) * (DIM.COLLAR_RADIUS + 0.025)
-    );
-    dummy.rotation.set(0, a, 0);
+  // Dark soffit closing the underside of the belt
+  const soffit = new THREE.Mesh(
+    new THREE.CylinderGeometry(DIM.BELT_RADIUS - 0.02, DIM.BELT_RADIUS - 0.02, 0.05, 72),
+    gapMat
+  );
+  soffit.position.y = DIM.BELT_BOTTOM - 0.02;
+  root.add(soffit);
+
+  // 24 radiating steel struts with soffit beams, visible under the belt in the 1963 and 1970 photos
+  const strutCount = 24;
+  const foot = [DIM.COLLAR_RADIUS + 0.02, DIM.COLLAR_BOTTOM + 0.30];
+  const head = [DIM.BELT_RADIUS - 0.20, DIM.BELT_BOTTOM - 0.22];
+  const strutLen = Math.hypot(head[0] - foot[0], head[1] - foot[1]);
+  const strutTilt = Math.atan2(head[0] - foot[0], head[1] - foot[1]);
+  const beamLen = DIM.BELT_RADIUS - DIM.COLLAR_RADIUS - 0.06;
+  const strutInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.11, strutLen, 0.11),
+    materials.spandrelMat,
+    strutCount
+  );
+  const beamInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.13, 0.20, beamLen),
+    materials.spandrelMat,
+    strutCount
+  );
+  for (let i = 0; i < strutCount; i++) {
+    const a = ((i + 0.5) / strutCount) * Math.PI * 2;
+    const rStrut = (foot[0] + head[0]) / 2;
+    dummy.position.set(Math.sin(a) * rStrut, (foot[1] + head[1]) / 2, Math.cos(a) * rStrut);
+    dummy.rotation.set(strutTilt, a, 0, 'YXZ');
     dummy.updateMatrix();
-    fluteInst.setMatrixAt(i, dummy.matrix);
+    strutInst.setMatrixAt(i, dummy.matrix);
+
+    const rBeam = DIM.COLLAR_RADIUS + beamLen / 2;
+    dummy.position.set(Math.sin(a) * rBeam, DIM.BELT_BOTTOM - 0.14, Math.cos(a) * rBeam);
+    dummy.rotation.set(0, a, 0, 'YXZ');
+    dummy.updateMatrix();
+    beamInst.setMatrixAt(i, dummy.matrix);
   }
-  fluteInst.instanceMatrix.needsUpdate = true;
-  root.add(fluteInst);
+  strutInst.instanceMatrix.needsUpdate = true;
+  beamInst.instanceMatrix.needsUpdate = true;
+  root.add(strutInst, beamInst);
 
-  // Slim stainless steel top & bottom trim rings on the dark collar
-  const collarTrimGeo = new THREE.TorusGeometry(DIM.COLLAR_RADIUS + 0.05, 0.035, 8, 64);
-  collarTrimGeo.rotateX(Math.PI / 2);
-  const cTrimBot = new THREE.Mesh(collarTrimGeo, materials.stainless);
-  cTrimBot.position.y = DIM.COLLAR_BOTTOM + 0.06;
-  const cTrimTop = new THREE.Mesh(collarTrimGeo, materials.stainless);
-  cTrimTop.position.y = DIM.COLLAR_TOP - 0.06;
-  root.add(cTrimBot, cTrimTop);
-
-  // True 3D hand-crafted 1963 cursive "San-ai" neon glass tubes on 3 faces (120 deg apart)
+  // Bold "San-ai" script. Only the crossing-side one is confirmed; the other two are [ASSUMED].
   const sanAiNeonMat = materials.sanAiRedNeon;
   for (const angle of DIM.DIAMOND_BASE_ANGLES) {
-    const logo3D = createSanAiNeonLogo3D({
-      baseAngle: angle,
-      collarRadius: DIM.COLLAR_RADIUS,
-      centerY: collarCenterY - 0.04,
-      neonMat: sanAiNeonMat,
+    root.add(createSanAiScriptLogo({
+      baseAngle: angle + DIM.LOGO_OFFSET,
+      logoRadius: DIM.LOGO_RADIUS,
+      centerY: collarCenterY - 0.06,
+      faceMat: sanAiNeonMat,
       backingMat: materials.darkMetal,
-      standoffMat: materials.stainless,
-    });
-    root.add(logo3D);
+      railMat: materials.darkMetal,
+    }));
   }
-
-  // Stepped soffit transition ring between collar (r=6.85) and overhanging belt (r=7.36)
-  const soffitGeo = new THREE.CylinderGeometry(
-    DIM.BELT_RADIUS,
-    DIM.COLLAR_RADIUS,
-    0.16,
-    64
-  );
-  const soffit = new THREE.Mesh(soffitGeo, materials.spandrelMat);
-  soffit.position.y = DIM.BELT_BOTTOM - 0.06;
-  root.add(soffit);
 
   // 2. Illuminated Advertisement Belt with 3D Raised Channel Letters (33.2 m - 35.1 m, F-12)
   const beltH = DIM.BELT_TOP - DIM.BELT_BOTTOM;
@@ -146,8 +149,8 @@ export function buildCollarAndBelt(materials) {
   const channelFrontMat = new THREE.MeshStandardMaterial({
     map: initialBeltSet.frontTex,
     alphaTest: 0.45,
-    roughness: 0.24,
-    metalness: 0.25,
+    roughness: 0.62,
+    metalness: 0.0,
     emissive: new THREE.Color(0x11151d),
     emissiveIntensity: 0.08,
     side: THREE.FrontSide,
@@ -184,7 +187,7 @@ export function buildCollarAndBelt(materials) {
 
   function setLighting(neonOn, intensityScale = 1.0) {
     sanAiNeonMat.emissiveIntensity = neonOn ? 1.55 * intensityScale : 0.08;
-    sanAiNeonMat.color.setHex(neonOn ? 0xff4233 : 0x7c1f1a);
+    sanAiNeonMat.color.setHex(neonOn ? 0xff4a4a : 0xd6404a);
     beltMat.emissiveIntensity = neonOn ? 0.68 * intensityScale : 0.06;
     channelFrontMat.emissiveIntensity = neonOn ? 0.10 * intensityScale : 0.02;
   }

@@ -31,7 +31,7 @@ function init() {
   sequencer.setTimePreset(initialTime);
   collar.setBeltPreset('english1963');
   banners.setBannerPreset('none1963');
-  sequencer.setMode('auto', 0);
+  sequencer.setMode('photo1963', 0);
 
   // Wire HUD controls
   const elTime = document.getElementById('ctrl-time');

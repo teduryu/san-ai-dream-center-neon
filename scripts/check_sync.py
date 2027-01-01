@@ -6,7 +6,8 @@ Verifies:
 1. Key dimensional constants in src/constants.js match scripts/build_glb.py.
 2. Preset IDs in index.html <select> controls match src/constants.js.
 3. No legacy unused Three.js r128 postprocessing CDN scripts remain in index.html.
-4. docs/FIDELITY_PLAN.md ledger IDs (F-01..F-NN) are sequential, unique, and summarized.
+4. The Jan 1963 belt wording and letter positions match between the viewer and the GLB.
+5. docs/FIDELITY_PLAN.md ledger IDs (F-01..F-NN) are sequential, unique, and summarized.
 
 Usage:
     python3 scripts/check_sync.py
@@ -168,17 +169,21 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
         ("BELT_RADIUS", r"add_cylinder\(m_belt,\s*\(0\.0,\s*34\.15,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
         ("TOWER_BOTTOM", r"drum_bot,\s*drum_top\s*=\s*(\d+(?:\.\d+)?),\s*\d+(?:\.\d+)?"),
         ("TOWER_TOP", r"drum_bot,\s*drum_top\s*=\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
-        ("TOWER_INNER_RADIUS", r"add_cylinder\(m_dark,\s*\(0\.0,\s*drum_bot\s*\+\s*drum_h\s*\*\s*0\.5,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
-        ("TOWER_TUBE_RADIUS", r"add_cylinder\(m_neon_red,\s*\(math\.sin\(a\)\s*\*\s*(\d+(?:\.\d+)?)"),
+        ("TOWER_INNER_RADIUS", r"add_cylinder\(m_neon_panel,\s*\(0\.0,\s*drum_bot\s*\+\s*drum_h\s*\*\s*0\.5,\s*0\.0\),\s*(\d+(?:\.\d+)?)"),
+        ("TOWER_TUBE_RADIUS", r"add_cylinder\(m_neon_tube,\s*\(math\.sin\(a\)\s*\*\s*(\d+(?:\.\d+)?)"),
         ("TOWER_LATTICE_RADIUS", r"add_torus\(m_lattice,\s*drum_bot\s*\+\s*r\s*\*\s*row_h,\s*(\d+(?:\.\d+)?)"),
         ("TOWER_COLS", r"cols,\s*rows\s*=\s*(\d+),\s*\d+"),
         ("TOWER_ROWS", r"cols,\s*rows\s*=\s*\d+,\s*(\d+)"),
-        ("DIAMOND_FACES", r"diamond_tubes\s*=\s*[^\n]+\n\s*for\s+k\s+in\s+range\((\d+)\):"),
+        ("DIAMOND_FACES", r"# 3-Face Curved[^\n]*\n\s*for\s+k\s+in\s+range\((\d+)\):"),
         ("DIAMOND_RADIUS", r"add_curved_three_diamond\(m_diamond,\s*a,\s*(\d+(?:\.\d+)?)"),
         ("DIAMOND_CENTER_Y", r"add_curved_three_diamond\(m_diamond,\s*a,\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
         ("DIAMOND_LENGTH", r"add_curved_three_diamond\([^\n]*length=(\d+(?:\.\d+)?)"),
         ("DIAMOND_HALF_W", r"add_curved_three_diamond\([^\n]*half_w=(\d+(?:\.\d+)?)"),
         ("DIAMOND_DEPTH", r"add_curved_three_diamond\([^\n]*depth=(\d+(?:\.\d+)?)"),
+        ("DIAMOND_BULB_PITCH", r"bulb_mat_idx=m_diamond_bulb,\s*bulb_pitch=(\d+(?:\.\d+)?)"),
+        ("TOWER_STAR_DEPTH", r"lattice_radius,\s*star_depth\s*=\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)"),
+        ("LOGO_RADIUS", r"logo_radius,\s*logo_offset\s*=\s*(\d+(?:\.\d+)?)"),
+        ("LOGO_OFFSET", r"logo_radius,\s*logo_offset\s*=\s*\d+(?:\.\d+)?,\s*(-?\d+(?:\.\d+)?)"),
         ("WING_ANGLE", r"wing_ang\s*=\s*(\d+(?:\.\d+)?)"),
         ("WING_THICKNESS", r"add_box\(m_rear_stone,\s*w_pt\([^)]+\),\s*\(\d+(?:\.\d+)?,\s*\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?)\)"),
         ("WING_HEIGHT", r"add_box\(m_rear_stone,\s*w_pt\([^)]+\),\s*\(\d+(?:\.\d+)?,\s*(\d+(?:\.\d+)?),\s*\d+(?:\.\d+)?\)"),
@@ -208,6 +213,21 @@ def check_glb_dimension_sync(dims: dict, glb_src: str) -> list:
             verified_keys.add(key)
 
     return errors, len(verified_keys), verified_assertions
+
+
+def check_belt_text(constants_src: str, glb_src: str) -> list:
+    """The Jan 1963 belt wording and letter positions must match in the viewer and the GLB."""
+    body = _extract_js_object_body(constants_src, "BELT_TEXT_1963")
+    js_pitch = re.search(r"pitchDeg:\s*([\d.]+)", body)
+    js_words = [(t, float(a)) for t, a in re.findall(r"text:\s*'([A-Z]+)',\s*startDeg:\s*(-?[\d.]+)", body)]
+    glb_pitch = re.search(r"pitch_deg\s*=\s*([\d.]+)", glb_src)
+    glb_list = re.search(r"words\s*=\s*\[(.*?)\]", glb_src, re.S)
+    if not (js_pitch and js_words and glb_pitch and glb_list):
+        return ["belt text: could not read the 1963 wording from constants.js or build_glb.py"]
+    glb_words = [(t, float(a)) for t, a in re.findall(r'\("([A-Z]+)",\s*(-?[\d.]+)\)', glb_list.group(1))]
+    if float(js_pitch.group(1)) != float(glb_pitch.group(1)) or js_words != glb_words:
+        return [f"belt text mismatch: constants.js={js_words} vs build_glb.py={glb_words}"]
+    return []
 
 
 def check_html_presets(constants_src: str, html_src: str) -> list:
@@ -289,6 +309,7 @@ def main() -> int:
     all_errors = []
     glb_errors, verified_unique_dims, verified_assertions = check_glb_dimension_sync(dims, glb_src)
     all_errors.extend(glb_errors)
+    all_errors.extend(check_belt_text(constants_src, glb_src))
     all_errors.extend(check_html_presets(constants_src, html_src))
     all_errors.extend(check_legacy_scripts(html_src))
     all_errors.extend(check_three_esm_hygiene())
