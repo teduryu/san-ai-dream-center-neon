@@ -76,9 +76,9 @@
 
 | ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
 | :--- | :---: | :---: | :---: | :--- | :--- |
-| `F-29` | [ ] | PR-12 | `[VERIFIED]` | `src/core/renderer.js`, `src/builders/streetscape.js` | 中央通り（幅員約27m）・晴海通り（幅員約18m）の舗装・横断歩道・歩道タイル・縁石・街路灯・信号機・地下鉄銀座駅出入口（A2側）を実装 |
-| `F-30` | [ ] | PR-12 | `[VERIFIED]` | `src/builders/streetscape.js` | 1963年当時の東京都電軌道・架線柱および三愛寄贈の円筒形銀座四丁目交番を配置 |
-| `F-31` | [ ] | PR-12 | `[VERIFIED]` | `src/builders/streetscape.js`, `index.html` | 遠景コンテキスト（和光・三越・1963年低層2階建て商店群・森永地球儀ネオン遠景シルエット）をUIトグル付きで追加 |
+| `F-29` | [x] | PR-12 | `[VERIFIED]` | `src/core/renderer.js`, `src/builders/streetscape.js` | 中央通り（幅員約27m）・晴海通り（幅員約18m）の舗装・横断歩道・歩道タイル・縁石・街路灯・信号機・地下鉄銀座駅出入口（A2側）を実装 |
+| `F-30` | [x] | PR-12 | `[VERIFIED]` | `src/builders/streetscape.js` | 1963年当時の東京都電軌道・架線柱および三愛寄贈の円筒形銀座四丁目交番を配置 |
+| `F-31` | [x] | PR-12 | `[VERIFIED]` | `src/builders/streetscape.js`, `index.html` | 遠景コンテキスト（和光・三越・1963年低層2階建て商店群・森永地球儀ネオン遠景シルエット）をUIトグル付きで追加 |
 
 ### Phase 6: GLB完全同期＆最終品質保証（PR-13〜PR-14）
 
