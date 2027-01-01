@@ -8,53 +8,64 @@ import {
   createCompanyFlagTexture,
 } from '../core/materials.js';
 
-function createVintageCarSilhouette(bodyColorHex, materials) {
-  const car = new THREE.Group();
-
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: bodyColorHex,
-    metalness: 0.55,
-    roughness: 0.30,
+function createFashionMannequin(dressColorHex, materials) {
+  const m = new THREE.Group();
+  const dressMat = new THREE.MeshStandardMaterial({
+    color: dressColorHex,
+    roughness: 0.62,
+    metalness: 0.06,
   });
-  const cabinGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x202b38,
-    metalness: 0.7,
-    roughness: 0.15,
+  const formMat = new THREE.MeshStandardMaterial({
+    color: 0xe8dfd2,
+    roughness: 0.45,
+    metalness: 0.05,
   });
+  // Base stand + chrome pole
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.04, 14), materials.stainless);
+  base.position.y = 0.02;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.85, 6), materials.stainless);
+  pole.position.y = 0.44;
+  // 1963 A-line flared skirt + fitted bodice + stylized head
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.28, 0.64, 14), dressMat);
+  skirt.position.y = 0.82;
+  const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.42, 12), dressMat);
+  bodice.position.y = 1.32;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), formMat);
+  head.scale.set(0.88, 1.12, 0.94);
+  head.position.y = 1.66;
+  m.add(base, pole, skirt, bodice, head);
+  return m;
+}
 
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.54, 3.85), bodyMat);
-  lower.position.y = 0.56;
-  car.add(lower);
-
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.46, 1.82), cabinGlassMat);
-  cabin.position.set(0, 1.02, -0.10);
-  car.add(cabin);
-
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.08, 1.65), bodyMat);
-  roof.position.set(0, 1.26, -0.10);
-  car.add(roof);
-
-  const bumperGeo = new THREE.BoxGeometry(1.52, 0.12, 0.12);
-  const fBump = new THREE.Mesh(bumperGeo, materials.stainless);
-  fBump.position.set(0, 0.38, 1.94);
-  const rBump = new THREE.Mesh(bumperGeo, materials.stainless);
-  rBump.position.set(0, 0.38, -1.94);
-  car.add(fBump, rBump);
-
-  const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.18, 14);
-  wheelGeo.rotateZ(Math.PI / 2);
-  for (const [wx, wy, wz] of [
-    [-0.72, 0.28, 1.18],
-    [0.72, 0.28, 1.18],
-    [-0.72, 0.28, -1.18],
-    [0.72, 0.28, -1.18],
-  ]) {
-    const w = new THREE.Mesh(wheelGeo, materials.darkMetal);
-    w.position.set(wx, wy, wz);
-    car.add(w);
+function createCosmeticsIsland(accentHex, materials, glowMat) {
+  const island = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.42, metalness: 0.08 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.36, metalness: 0.22 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.06, 0.86, 20), bodyMat);
+  base.position.y = 0.43;
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.032, 6, 24), accentMat);
+  trim.rotation.x = Math.PI / 2;
+  trim.position.y = 0.86;
+  const vitrine = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 0.20, 20), glowMat);
+  vitrine.position.y = 0.98;
+  // Central branded tower / mirror riser
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 0.88, 12), accentMat);
+  tower.position.y = 1.50;
+  island.add(base, trim, vitrine, tower);
+  // 4 chrome beauty-advisor stools around counter
+  const seatGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.06, 10);
+  const legGeo = new THREE.CylinderGeometry(0.022, 0.09, 0.56, 8);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    const sx = Math.sin(a) * 1.32;
+    const sz = Math.cos(a) * 1.32;
+    const leg = new THREE.Mesh(legGeo, materials.stainless);
+    leg.position.set(sx, 0.28, sz);
+    const seat = new THREE.Mesh(seatGeo, accentMat);
+    seat.position.set(sx, 0.58, sz);
+    island.add(leg, seat);
   }
-
-  return car;
+  return island;
 }
 
 function createCurvedInnerStair(floorHeight, startAngle, materials, stairGlowMat) {
@@ -504,6 +515,28 @@ export function buildMainBuilding(materials) {
     roughness: 0.55,
     metalness: 0.10,
   });
+  const applianceEnamelMat = new THREE.MeshStandardMaterial({
+    color: 0xf0f2f0,
+    roughness: 0.24,
+    metalness: 0.18,
+  });
+  const speakerGrilleMat = new THREE.MeshStandardMaterial({
+    color: 0x2c2824,
+    roughness: 0.86,
+    metalness: 0.08,
+  });
+  const crtScreenMat = new THREE.MeshStandardMaterial({
+    color: 0xd4eefc,
+    emissive: new THREE.Color(0x9cd4f5),
+    emissiveIntensity: 0.92,
+    roughness: 0.18,
+  });
+  const showcaseGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8ea,
+    emissive: new THREE.Color(0xffe4b0),
+    emissiveIntensity: 0.52,
+    roughness: 0.22,
+  });
 
   const ceilRibLen = (DIM.CYL_INNER_RADIUS - 0.25) - (DIM.CORE_RADIUS + 0.25);
   const ceilRibMid = (DIM.CYL_INNER_RADIUS + DIM.CORE_RADIUS) * 0.5;
@@ -601,102 +634,223 @@ export function buildMainBuilding(materials) {
     floorGroup.position.y = yBot + DIM.SLAB_THICKNESS;
 
     if (f === 0) {
-      // Iconic custom 1F "Donut-Shaped Showcase" around center core + small circular display drums (8.pdf p.6)
-      const counterBaseGeo = new THREE.TorusGeometry(3.65, 0.42, 10, 36);
+      // 1F (F-28): San-ai Cosmetics — Iconic central donut showcase + Shiseido & Max Factor circular counters
+      const counterBaseGeo = new THREE.TorusGeometry(3.55, 0.40, 10, 36);
       counterBaseGeo.rotateX(Math.PI / 2);
       const counterBase = new THREE.Mesh(counterBaseGeo, fixtureMat);
-      counterBase.position.y = 0.42;
+      counterBase.position.y = 0.40;
       floorGroup.add(counterBase);
 
-      const showcaseGlowMat = new THREE.MeshStandardMaterial({
-        color: 0xfff8ea,
-        emissive: new THREE.Color(0xffe4b0),
-        emissiveIntensity: 0.48,
-        roughness: 0.2,
-      });
       const vitrineRing = new THREE.Mesh(
-        new THREE.TorusGeometry(3.65, 0.22, 8, 36),
+        new THREE.TorusGeometry(3.55, 0.22, 8, 36),
         showcaseGlowMat
       );
       vitrineRing.rotation.x = Math.PI / 2;
-      vitrineRing.position.y = 0.92;
+      vitrineRing.position.y = 0.88;
       floorGroup.add(vitrineRing);
 
-      // 4 smaller circular cosmetics/accessories showcases ringing the outer floor
-      for (const ang of [-1.25, -0.55, 0.15, 2.2]) {
-        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.92, 16), fixtureMat);
-        drum.position.set(Math.sin(ang) * 5.25, 0.46, Math.cos(ang) * 5.25);
-        const drumTop = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.60, 0.24, 16), showcaseGlowMat);
-        drumTop.position.set(Math.sin(ang) * 5.25, 1.02, Math.cos(ang) * 5.25);
+      // 36 instanced cosmetics/perfume bottle displays ringing the donut vitrine
+      const bottleGeo = new THREE.CylinderGeometry(0.036, 0.044, 0.18, 6);
+      const bottleInst = new THREE.InstancedMesh(bottleGeo, materials.koiKorinBronze, 36);
+      for (let b = 0; b < 36; b++) {
+        const ba = (b / 36) * Math.PI * 2;
+        const br = 3.55 + ((b % 3) - 1) * 0.14;
+        dummy.position.set(Math.sin(ba) * br, 1.08, Math.cos(ba) * br);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 0.8 + (b % 3) * 0.22, 1);
+        dummy.updateMatrix();
+        bottleInst.setMatrixAt(b, dummy.matrix);
+      }
+      bottleInst.instanceMatrix.needsUpdate = true;
+      floorGroup.add(bottleInst);
+
+      // Shiseido (crimson) & Max Factor (gold) circular cosmetics islands flanking main entrance
+      const shiseido = createCosmeticsIsland(0xb82428, materials, showcaseGlowMat);
+      shiseido.position.set(Math.sin(0.55) * 5.05, 0, Math.cos(0.55) * 5.05);
+      const maxFactor = createCosmeticsIsland(0xc49a3c, materials, showcaseGlowMat);
+      maxFactor.position.set(Math.sin(-0.55) * 5.05, 0, Math.cos(-0.55) * 5.05);
+      floorGroup.add(shiseido, maxFactor);
+
+      // 4 smaller circular cosmetics/accessories showcases ringing rear/side quadrants
+      for (const ang of [-1.62, -2.35, 1.62, 2.35]) {
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.90, 16), fixtureMat);
+        drum.position.set(Math.sin(ang) * 5.20, 0.45, Math.cos(ang) * 5.20);
+        const drumTop = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.60, 0.22, 16), showcaseGlowMat);
+        drumTop.position.set(Math.sin(ang) * 5.20, 1.00, Math.cos(ang) * 5.20);
         floorGroup.add(drum, drumTop);
       }
-
-      const turntable = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.25, 0.16, 24), materials.spandrelMat);
-      turntable.position.set(3.2, 0.08, 3.6);
-      floorGroup.add(turntable);
-
-      const car1F = createVintageCarSilhouette(0xd8dcd6, materials);
-      car1F.position.set(3.2, 0.16, 3.6);
-      car1F.rotation.y = 0.65;
-      floorGroup.add(car1F);
     } else if (f === 1) {
-      const carPlinth = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.18, 0.18, 24), fixtureMat);
-      carPlinth.position.set(-2.9, 0.09, 3.8);
-      floorGroup.add(carPlinth);
+      // 2F (F-28): San-ai Women's Wear — 1963 Fashion Mannequins, Circular Garment Racks, & Hat Stands
+      const dressPalette = [0xc22b36, 0xeadfc8, 0x243b68, 0x2c6e58, 0xd4a438, 0xb85872];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.12;
+        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.24, 16), fixtureMat);
+        plinth.position.set(Math.sin(a) * 5.18, 0.12, Math.cos(a) * 5.18);
+        const man = createFashionMannequin(dressPalette[i], materials);
+        man.position.set(Math.sin(a) * 5.18, 0.24, Math.cos(a) * 5.18);
+        man.rotation.y = a;
+        floorGroup.add(plinth, man);
+      }
 
-      const car2F = createVintageCarSilhouette(0x9b2c2c, materials);
-      car2F.position.set(-2.9, 0.18, 3.8);
-      car2F.rotation.y = -0.55;
-      floorGroup.add(car2F);
+      // 4 Circular Stainless Garment Racks + 40 instanced hanging garments
+      const rackAngles = [0.65, 2.20, -0.65, -2.20];
+      const garmentGeo = new THREE.BoxGeometry(0.06, 0.72, 0.34);
+      const garmentInst = new THREE.InstancedMesh(garmentGeo, partitionMat, rackAngles.length * 10);
+      let gIdx = 0;
+      for (const ra of rackAngles) {
+        const rx = Math.sin(ra) * 3.85;
+        const rz = Math.cos(ra) * 3.85;
+        const rPost = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.18, 1.38, 10), materials.stainless);
+        rPost.position.set(rx, 0.69, rz);
+        const rRing = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.022, 6, 20), materials.stainless);
+        rRing.rotation.x = Math.PI / 2;
+        rRing.position.set(rx, 1.34, rz);
+        floorGroup.add(rPost, rRing);
+        for (let h = 0; h < 10; h++) {
+          const ha = (h / 10) * Math.PI * 2;
+          dummy.position.set(rx + Math.sin(ha) * 0.56, 0.96, rz + Math.cos(ha) * 0.56);
+          dummy.rotation.set(0, ha, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          garmentInst.setMatrixAt(gIdx++, dummy.matrix);
+        }
+      }
+      garmentInst.instanceMatrix.needsUpdate = true;
+      floorGroup.add(garmentInst);
 
-      for (let i = 0; i < 4; i++) {
-        const a = -0.4 + i * 1.1;
-        const p = new THREE.Mesh(pedestalGeo, fixtureMat);
-        p.position.set(Math.sin(a) * 4.7, 0.46, Math.cos(a) * 4.7);
-        floorGroup.add(p);
+      // 4 Sculpted Millinery Hat Stands (帽子スタンド)
+      for (const ha of [-1.25, -0.18, 1.15, 2.65]) {
+        const hx = Math.sin(ha) * 5.35;
+        const hz = Math.cos(ha) * 5.35;
+        const hPole = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.12, 1.48, 8), materials.stainless);
+        hPole.position.set(hx, 0.74, hz);
+        const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.14, 12), fixtureMat);
+        hat.position.set(hx, 1.50, hz);
+        hat.rotation.z = 0.22;
+        floorGroup.add(hPole, hat);
       }
     } else if (f === 2) {
+      // 3F (F-28): San-ai Exhibition / Event Floor — Radial gallery panels, vitrine plinths & spotlight track
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.35;
         const p = new THREE.Mesh(pedestalGeo, fixtureMat);
-        p.position.set(Math.sin(a) * 4.55, 0.46, Math.cos(a) * 4.55);
-        floorGroup.add(p);
-      }
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2 + 0.8;
+        p.position.set(Math.sin(a) * 5.15, 0.46, Math.cos(a) * 5.15);
+        const cube = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.62, 0.76), showcaseGlowMat);
+        cube.position.set(Math.sin(a) * 5.15, 1.24, Math.cos(a) * 5.15);
+        floorGroup.add(p, cube);
+
+        const pa = a + 0.26;
         const part = new THREE.Mesh(partitionGeo, partitionMat);
-        part.position.set(Math.sin(a) * 3.7, 0.94, Math.cos(a) * 3.7);
-        part.rotation.y = a;
+        part.position.set(Math.sin(pa) * 3.85, 0.94, Math.cos(pa) * 3.85);
+        part.rotation.y = pa + 0.42;
         floorGroup.add(part);
       }
+      const spotTrack = new THREE.Mesh(new THREE.TorusGeometry(4.75, 0.025, 6, 48), materials.darkMetal);
+      spotTrack.rotation.x = Math.PI / 2;
+      spotTrack.position.y = floorH - 0.68;
+      floorGroup.add(spotTrack);
     } else if (f === 3 || f === 4) {
+      // 4F–5F (F-28): Mitsubishi Electric Sky Ring — Heavy Electric, Refrigerators, Washers, Fans & Air-Con
       if (f === 3) {
         floorGroup.add(createCurvedInnerStair(floorH, -Math.PI * 0.42, materials, stairGlowMat));
-        const gen = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 2.2, 20), materials.spandrelMat);
+        // Heavy-electric turbine/generator showcase model on plinth
+        const genBase = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.32, 1.45), fixtureMat);
+        genBase.position.set(3.8, 0.16, 2.35);
+        genBase.rotation.y = 0.5;
+        const gen = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 2.15, 20), materials.spandrelMat);
         gen.rotation.z = Math.PI / 2;
-        gen.position.set(3.8, 1.1, 2.4);
+        gen.position.set(3.8, 1.02, 2.35);
         gen.rotation.y = 0.5;
-        floorGroup.add(gen);
-      }
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2 + f * 0.5;
-        const part = new THREE.Mesh(partitionGeo, partitionMat);
-        part.position.set(Math.sin(a) * 4.2, 0.95, Math.cos(a) * 4.2);
-        part.rotation.y = a + Math.PI / 2;
-        floorGroup.add(part);
+        const statorRing = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.08, 8, 20), materials.koiKorinBronze);
+        statorRing.position.set(3.8, 1.02, 2.35);
+        statorRing.rotation.y = 0.5 + Math.PI / 2;
+        floorGroup.add(genBase, gen, statorRing);
+
+        // 1963 Mitsubishi white-enamel refrigerators, washers & retro pedestal fans
+        for (let i = 0; i < 6; i++) {
+          const a = -0.35 - i * 0.78;
+          const ax = Math.sin(a) * 5.05;
+          const az = Math.cos(a) * 5.05;
+          if (i % 2 === 0) {
+            // Classic 1963 rounded-top Mitsubishi refrigerator
+            const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.48, 0.64), applianceEnamelMat);
+            fridge.position.set(ax, 0.74, az);
+            fridge.rotation.y = a;
+            const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.06), materials.stainless);
+            handle.position.set(ax + Math.sin(a) * 0.34, 1.05, az + Math.cos(a) * 0.34);
+            handle.rotation.y = a;
+            floorGroup.add(fridge, handle);
+          } else {
+            // Retro washing machine + pedestal electric fan
+            const washer = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.88, 0.56), applianceEnamelMat);
+            washer.position.set(ax, 0.44, az);
+            washer.rotation.y = a;
+            const fanStem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.14, 0.92, 8), materials.stainless);
+            fanStem.position.set(Math.sin(a + 0.16) * 5.05, 0.46, Math.cos(a + 0.16) * 5.05);
+            const fanCage = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.022, 6, 16), materials.stainless);
+            fanCage.position.set(Math.sin(a + 0.16) * 5.05, 1.05, Math.cos(a + 0.16) * 5.05);
+            fanCage.rotation.y = a;
+            floorGroup.add(washer, fanStem, fanCage);
+          }
+        }
+      } else {
+        // 5F: Mitsubishi Air-Conditioning Consultation Floor (冷房相談室)
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2 + 0.3;
+          // Packaged floor-standing 1963 Daiya air conditioner unit
+          const acUnit = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.82, 0.54), applianceEnamelMat);
+          acUnit.position.set(Math.sin(a) * 4.45, 0.91, Math.cos(a) * 4.45);
+          acUnit.rotation.y = a;
+          const acGrille = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.34, 0.06), materials.darkMetal);
+          acGrille.position.set(Math.sin(a) * 4.74, 1.54, Math.cos(a) * 4.74);
+          acGrille.rotation.y = a;
+          floorGroup.add(acUnit, acGrille);
+
+          // Consultation table beside unit
+          const ta = a + 0.48;
+          const tbl = new THREE.Mesh(tableTopGeo, fixtureMat);
+          tbl.position.set(Math.sin(ta) * 5.05, 0.74, Math.cos(ta) * 5.05);
+          const leg = new THREE.Mesh(tableLegGeo, materials.darkMetal);
+          leg.position.set(Math.sin(ta) * 5.05, 0.36, Math.cos(ta) * 5.05);
+          floorGroup.add(tbl, leg);
+        }
       }
     } else if (f === 5 || f === 6) {
+      // 6F–7F (F-28): Mitsubishi Electric Sky Ring — Diatone Hi-Fi Audio (6F) & CRT TV Showroom (7F)
       if (f === 5) {
         floorGroup.add(createCurvedInnerStair(floorH, Math.PI * 0.12, materials, stairGlowMat));
-      }
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + f * 0.35;
-        const cab = new THREE.Mesh(cabinetGeo, woodCabinetMat);
-        cab.position.set(Math.sin(a) * 4.85, 0.56, Math.cos(a) * 4.85);
-        cab.rotation.y = a;
-        floorGroup.add(cab);
+        // 6F: Diatone walnut stereo consoles & floor-standing speaker pairs
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + 0.45;
+          const cx = Math.sin(a) * 4.95;
+          const cz = Math.cos(a) * 4.95;
+          const consoleCab = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.82, 0.48), woodCabinetMat);
+          consoleCab.position.set(cx, 0.54, cz);
+          consoleCab.rotation.y = a;
+          const grille = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.56, 0.04), speakerGrilleMat);
+          grille.position.set(Math.sin(a) * 5.19, 0.54, Math.cos(a) * 5.19);
+          grille.rotation.y = a;
+          floorGroup.add(consoleCab, grille);
+        }
+      } else {
+        // 7F: 1963 Mitsubishi CRT Television & Color TV ("Carat") Showroom
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + 0.22;
+          const tx = Math.sin(a) * 4.95;
+          const tz = Math.cos(a) * 4.95;
+          const tvStand = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.56, 8), materials.darkMetal);
+          tvStand.position.set(tx, 0.28, tz);
+          const tvCab = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.62, 0.54), woodCabinetMat);
+          tvCab.position.set(tx, 0.86, tz);
+          tvCab.rotation.y = a;
+          const crt = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.44, 0.05), crtScreenMat);
+          crt.position.set(Math.sin(a) * 5.22, 0.88, Math.cos(a) * 5.22);
+          crt.rotation.y = a;
+          floorGroup.add(tvStand, tvCab, crt);
+        }
       }
     } else if (f === 7) {
+      // 8F (F-28): Mitsubishi Sky Ring Café & Lounge
       floorGroup.add(createCurvedInnerStair(floorH, -Math.PI * 0.22, materials, stairGlowMat));
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
@@ -712,13 +866,23 @@ export function buildMainBuilding(materials) {
         floorGroup.add(top, leg, ch);
       }
     } else if (f === 8) {
-      // 9F Mitsubishi Sky Ring observation lounge perimeter seating accents
+      // 9F (F-28): Top-Floor Sky Ring Observation Gallery — Benches & Ginza Panorama Info Stands
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.25;
         const loungeBench = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.44, 0.56), partitionMat);
         loungeBench.position.set(Math.sin(a) * 4.75, 0.22, Math.cos(a) * 4.75);
         loungeBench.rotation.y = a;
         floorGroup.add(loungeBench);
+      }
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.14, 1.05, 8), materials.stainless);
+        stand.position.set(Math.sin(a) * 5.55, 0.52, Math.cos(a) * 5.55);
+        const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.04, 0.36), showcaseGlowMat);
+        plaque.position.set(Math.sin(a) * 5.55, 1.08, Math.cos(a) * 5.55);
+        plaque.rotation.y = a;
+        plaque.rotation.x = 0.42;
+        floorGroup.add(stand, plaque);
       }
     }
 
@@ -2008,6 +2172,8 @@ export function buildMainBuilding(materials) {
     evIndicatorMat.emissiveIntensity = 1.05 * factor;
     evHallSpillMat.emissiveIntensity = 0.85 * factor;
     stairGlowMat.emissiveIntensity = 0.88 * factor;
+    crtScreenMat.emissiveIntensity = 0.92 * factor;
+    showcaseGlowMat.emissiveIntensity = 0.52 * factor;
     mainSignMat.emissiveIntensity = 0.72 * factor;
     for (const tm of tenantSignMats) {
       tm.emissiveIntensity = 0.78 * factor;
