@@ -1,12 +1,13 @@
 // 1963 Mitsubishi Electric "Electronic Brain" (電子頭脳) Neon Sequencer
-// Reproduces documented historical lighting states, electromechanical relay flasher snap +
+// Default 'photo1963' is the steady look of the Jan 1963 night photo; only "lit in time with music" is documented,
+// so the patterns, colours and timings of the other modes are [ASSUMED]. Electromechanical relay flasher snap +
 // phosphor afterglow physics (F-15), and real Web Audio AnalyserNode FFT music sync (F-16).
 
 export function createNeonSequencer({ neonTower, collar, building, banners }) {
   const { rows, cols } = neonTower;
   const totalCells = rows * cols;
 
-  let mode = 'auto';
+  let mode = 'photo1963';
   let timePreset = { neonOn: true, interiorBrightness: 1.0, id: 'night' };
   let modeStartTime = 0;
   let lastT = null;
@@ -181,7 +182,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     targetCells[base + 2] = blu;
   }
 
-  // F-15: Apply electromechanical relay snap ignition + phosphor afterglow decay to all 432 cells
+  // F-15: Apply electromechanical relay snap ignition + phosphor afterglow decay to every lattice cell
   function flushCellsWithRelayPhysics(dt, t) {
     // Fast relay contact snap (~22ms rise); phosphor-coated tubes (G/B) linger slightly longer than pure neon red
     const snapAlpha = 1.0 - Math.exp(-dt * 45.0);
@@ -244,10 +245,23 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     neonTower.setDiamondState(0x1a1a1c, 0.0);
     neonTower.setTowerSpill(0x000000, 0.0);
     neonTower.setBeacon(false);
-    neonTower.setGondolaHeight(30.8);
+    neonTower.setGondolaVisible(false);
     collar.setLighting(false, 0.0);
     building.setAllFloorsBrightness(timePreset.interiorBrightness);
     banners.setBrightness(timePreset.interiorBrightness);
+  }
+
+  // Steady look of the Jan 1963 night photo: bright panels behind the lattice and lit Three-Diamonds.
+  // The photo is black and white; white panels and red marks at night are [ASSUMED].
+  const PANEL_WHITE = [2.70, 2.48, 2.08];
+  const MARK_RED = 0xff3018;
+  function renderPhoto1963(t, dt) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) setTargetCell(r, c, ...PANEL_WHITE);
+    }
+    flushCellsWithRelayPhysics(dt, t);
+    applyDiamondWithRelayPhysics(MARK_RED, 2.2, [1, 1, 1], null, dt);
+    neonTower.setTowerSpill(0xfff0d8, 1.6);
   }
 
   function renderFullRed(t, dt, duskContrast) {
@@ -357,6 +371,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
 
     // 1963.1.13 Opening Ceremony: Frankie Sakai's exterior gondola ascends 1F -> RF in sync with floor light-up (F-13)
     const gondolaFrac = Math.max(0, Math.min(1, (elapsed - 0.3) / 7.2));
+    neonTower.setGondolaVisible(true);
     neonTower.setGondolaHeight(1.6 + gondolaFrac * 29.2);
 
     for (let f = 0; f < 9; f++) {
@@ -379,9 +394,9 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
         setTargetCell(
           r,
           c,
-          0.06 + 1.50 * rowOn * shimmer,
-          0.05 + 0.74 * rowOn * shimmer,
-          0.05 + 0.48 * rowOn * shimmer
+          0.05 + PANEL_WHITE[0] * rowOn * shimmer,
+          0.05 + PANEL_WHITE[1] * rowOn * shimmer,
+          0.05 + PANEL_WHITE[2] * rowOn * shimmer
         );
       }
     }
@@ -391,8 +406,8 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     const arm0 = elapsed >= 10.8 ? 1.0 : 0.0;
     const arm1 = elapsed >= 11.2 ? 1.0 : 0.0;
     const arm2 = elapsed >= 11.6 ? 1.0 : 0.0;
-    applyDiamondWithRelayPhysics(0xffa418, 2.35, [arm0, arm1, arm2], null, dt);
-    neonTower.setTowerSpill(0xff8844, 2.1 * towerProgress);
+    applyDiamondWithRelayPhysics(MARK_RED, 2.2, [arm0, arm1, arm2], null, dt);
+    neonTower.setTowerSpill(0xfff0d8, 1.6 * towerProgress);
   }
 
   function renderMusicSync(t, dt) {
@@ -409,7 +424,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       analyser.getByteFrequencyData(fftBins);
     }
 
-    // Compute 12 logarithmic frequency band energies (mirrored across 36 columns = 3x 12-band faces)
+    // Compute 12 logarithmic frequency band energies (repeated across the 48 columns = 4x 12 bands)
     const bandEnergy = new Float32Array(12);
     let lowBandSum = 0;
     if (useLiveFFT) {
@@ -490,14 +505,16 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       return;
     }
 
-    neonTower.setGondolaHeight(30.8);
+    neonTower.setGondolaVisible(false);
     building.setAllFloorsBrightness(timePreset.interiorBrightness);
     collar.setLighting(true, 1.0);
     banners.setBrightness(timePreset.interiorBrightness);
 
     const duskContrast = timePreset.id === 'dusk';
 
-    if (mode === 'fullRed') {
+    if (mode === 'photo1963') {
+      renderPhoto1963(t, dt);
+    } else if (mode === 'fullRed') {
       renderFullRed(t, dt, duskContrast);
     } else if (mode === 'redBlue') {
       renderRedBlue(t, dt);

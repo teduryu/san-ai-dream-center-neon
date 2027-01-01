@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 // High-precision procedural geometry builders for San-ai Dream Center:
-// 1. Cylindrically conformed Mitsubishi Three-Diamond (スリーダイヤ) with perforated mesh & bezel
-// 2. True 3D hand-crafted 1963 cursive "San-ai" neon glass tubes wrapped on the dark collar
+// 1. Cylindrically conformed Mitsubishi Three-Diamond (スリーダイヤ) with a honeycomb of light points
+// 2. Bold "San-ai" script letters standing in front of the shadow gap
 // 3. Curved cylindrical arc strips
 
 /**
@@ -12,6 +12,66 @@ function projectToCylinder(lx, ly, lz, baseAngle, baseRadius, centerY) {
   const theta = baseAngle + lx / baseRadius;
   const r = baseRadius + lz;
   return [Math.sin(theta) * r, centerY + ly, Math.cos(theta) * r];
+}
+
+/**
+ * Honeycomb grid of [x, y] points inside an upright rhombus whose lower tip is the hub (0, 0).
+ */
+function honeycombRhombusPoints(length, halfW, pitch, margin = 0.11) {
+  const points = [];
+  const rowStep = pitch * Math.sqrt(3) / 2;
+  const mid = length / 2;
+  const edgeScale = Math.hypot(mid, halfW) / mid;
+  const half = Math.floor(mid / rowStep);
+  for (let r = -half; r <= half; r++) {
+    const dy = r * rowStep;
+    const reach = halfW * (1 - Math.abs(dy) / mid) - margin * edgeScale;
+    if (reach < 0) continue;
+    const shift = Math.abs(r) % 2 === 0 ? 0 : pitch / 2;
+    const n = Math.ceil(reach / pitch) + 1;
+    for (let k = -n; k <= n; k++) {
+      const x = k * pitch + shift;
+      if (Math.abs(x) <= reach) points.push([x, mid + dy]);
+    }
+  }
+  return points;
+}
+
+/**
+ * One lattice cell of the 1963 tower: eight fins rising from the cell's corners and edge midpoints
+ * to a single tip, which gives the star relief and the scalloped silhouette seen in the photos.
+ * Local frame: x = tangent, y = up, z = outward; the frame plane is z = 0.
+ */
+export function createStarCellGeometry({ width, height, tipDepth, finWidth = 0.05, finDepth = 0.09 }) {
+  const tip = new THREE.Vector3(0, 0, tipDepth);
+  const hx = width / 2;
+  const hy = height / 2;
+  const feet = [
+    [-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy],
+    [0, -hy], [0, hy], [-hx, 0], [hx, 0],
+  ];
+  const pos = [];
+  const nrm = [];
+  const basis = new THREE.Matrix4();
+  for (const [fx, fy] of feet) {
+    const foot = new THREE.Vector3(fx, fy, 0);
+    const along = tip.clone().sub(foot);
+    const len = along.length();
+    along.normalize();
+    const side = new THREE.Vector3(0, 0, 1).cross(along).normalize();
+    const out = along.clone().cross(side).normalize();
+    const fin = new THREE.BoxGeometry(len, finWidth, finDepth).toNonIndexed();
+    basis.makeBasis(along, side, out);
+    basis.setPosition(foot.add(tip).multiplyScalar(0.5));
+    fin.applyMatrix4(basis);
+    pos.push(...fin.attributes.position.array);
+    nrm.push(...fin.attributes.normal.array);
+    fin.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  return geo;
 }
 
 /**
@@ -34,6 +94,7 @@ export function createCurvedThreeDiamondGroup({
   faceMat,
   armFaceMats = null,
   armTubeMats = null,
+  bulbPitch = 0.15,
 }) {
   const group = new THREE.Group();
 
@@ -152,36 +213,21 @@ export function createCurvedThreeDiamondGroup({
     const bezelGeo = new THREE.TubeGeometry(bezelCurve, 64, 0.048, 8, true);
     group.add(new THREE.Mesh(bezelGeo, bezelMat));
 
-    // 4. Dense, Uniform Parallel 3D Curved Neon Glass Tubes filling the entire rhombus evenly edge-to-edge
-    //    (11 closely spaced parallel tubes per arm at identical luminance — true real-world neon tube density!)
+    // 4. Honeycomb of small round light points covering the whole face (Jan 1963 night photo)
     if (thisTubeMat) {
-      const tubeCount = 11;
-      const endBootGeo = new THREE.SphereGeometry(0.044, 6, 5);
-      const endBootInst = new THREE.InstancedMesh(endBootGeo, shellMat, tubeCount * 2);
+      const points = honeycombRhombusPoints(length, halfW, bulbPitch);
+      const bulbGeo = new THREE.SphereGeometry(0.046, 8, 4);
+      const bulbInst = new THREE.InstancedMesh(bulbGeo, thisTubeMat, points.length);
       const tmpObj = new THREE.Object3D();
-      let bIdx = 0;
-      for (let k = 0; k < tubeCount; k++) {
-        const u = 0.06 + (k / (tubeCount - 1)) * 0.88;
-        const pts = [];
-        for (let s = 0; s <= 6; s++) {
-          const v = 0.05 + (s / 6) * 0.90;
-          const [lx, ly] = rhombusXY(u, v, 0.0);
-          const [wx, wy, wz] = projectToCylinder(lx, ly, depth + 0.026, baseAngle, baseRadius, centerY);
-          pts.push(new THREE.Vector3(wx, wy, wz));
-        }
-        const curve = new THREE.CatmullRomCurve3(pts);
-        group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.036, 6, false), thisTubeMat));
-
-        // Tube-end electrode boots & clips at both ends (F-14)
-        for (const endPt of [pts[0], pts[pts.length - 1]]) {
-          tmpObj.position.copy(endPt);
-          tmpObj.rotation.set(0, 0, 0);
-          tmpObj.updateMatrix();
-          endBootInst.setMatrixAt(bIdx++, tmpObj.matrix);
-        }
-      }
-      endBootInst.instanceMatrix.needsUpdate = true;
-      group.add(endBootInst);
+      points.forEach(([x0, y0], i) => {
+        const lx = x0 * ca - y0 * sa;
+        const ly = x0 * sa + y0 * ca;
+        tmpObj.position.set(...projectToCylinder(lx, ly, depth + 0.03, baseAngle, baseRadius, centerY));
+        tmpObj.updateMatrix();
+        bulbInst.setMatrixAt(i, tmpObj.matrix);
+      });
+      bulbInst.instanceMatrix.needsUpdate = true;
+      group.add(bulbInst);
     }
 
     // 5. Rear structural steel mounting brackets tying Three-Diamond shell to neon tower lattice (F-14)
@@ -200,36 +246,34 @@ export function createCurvedThreeDiamondGroup({
 }
 
 /**
- * Hand-crafted 1963 "San-ai" cursive neon tube logo wrapped onto the recessed dark collar.
- * Coordinates are in normalized local meters (x: -1.75..+1.75, y: -0.62..+0.68) matching Photo 1 & Photo 8:
- *   - Iconic tall sweeping italic 'S' with dramatic horizontal lower serif curl
- *   - Connected rounded cursive 'a', 'n', short slanted '-', 'a', 'i' + dot
+ * Bold 1963 "San-ai" script standing free in front of the shadow gap under the belt.
+ * Local meters: x -2.45..+1.55, y -0.75..+0.85. The capital S ends in a long swash to the left.
  */
-export function createSanAiNeonLogo3D({
+export function createSanAiScriptLogo({
   baseAngle,
-  collarRadius,
+  logoRadius,
   centerY,
-  neonMat,
+  faceMat,
   backingMat,
-  standoffMat,
+  railMat,
 }) {
   const group = new THREE.Group();
 
   // Stroke paths in local meters (x, y) — carefully proportioned to 1963 San-ai script
   const strokes = [
-    // Capital cursive 'S'
+    // Capital cursive 'S' with its long lower swash
     [
-      [-1.08, 0.56],
-      [-1.22, 0.66],
-      [-1.44, 0.62],
-      [-1.54, 0.44],
-      [-1.46, 0.22],
-      [-1.22, 0.06],
-      [-1.06, -0.14],
-      [-1.12, -0.38],
-      [-1.36, -0.50],
-      [-1.66, -0.46],
-      [-1.78, -0.30],
+      [-0.98, 0.56],
+      [-1.10, 0.76],
+      [-1.38, 0.80],
+      [-1.58, 0.62],
+      [-1.54, 0.36],
+      [-1.26, 0.10],
+      [-1.08, -0.18],
+      [-1.14, -0.48],
+      [-1.44, -0.66],
+      [-1.88, -0.64],
+      [-2.38, -0.46],
     ],
     // Lowercase 'a' (loop + stem)
     [
@@ -279,53 +323,44 @@ export function createSanAiNeonLogo3D({
     ],
   ];
 
-  const neonRadius = collarRadius + 0.16;
-  const backRadius = collarRadius + 0.09;
+  const backRadius = logoRadius - 0.07;
+  const strokeTube = (pts, radius, tubeR, mat) => {
+    const curve = new THREE.CatmullRomCurve3(
+      pts.map(([lx, ly]) => new THREE.Vector3(...projectToCylinder(lx, ly, 0, baseAngle, radius, centerY))),
+      false,
+      'centripetal',
+      0.45
+    );
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(12, pts.length * 6), tubeR, 8, false), mat));
+    for (const [lx, ly] of [pts[0], pts[pts.length - 1]]) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(tubeR, 8, 6), mat);
+      cap.position.set(...projectToCylinder(lx, ly, 0, baseAngle, radius, centerY));
+      group.add(cap);
+    }
+  };
 
   for (const pts of strokes) {
-    const segs = Math.max(12, pts.length * 6);
-
-    // Front glowing red glass neon tube
-    const neonPts = pts.map(([lx, ly]) => {
-      const [wx, wy, wz] = projectToCylinder(lx, ly, 0, baseAngle, neonRadius, centerY);
-      return new THREE.Vector3(wx, wy, wz);
-    });
-    const neonCurve = new THREE.CatmullRomCurve3(neonPts, false, 'centripetal', 0.45);
-    const neonGeo = new THREE.TubeGeometry(neonCurve, segs, 0.044, 8, false);
-    group.add(new THREE.Mesh(neonGeo, neonMat));
-
-    // Dark channel backing behind glass tube (authentic daytime silhouette!)
-    const backPts = pts.map(([lx, ly]) => {
-      const [wx, wy, wz] = projectToCylinder(lx, ly, 0, baseAngle, backRadius, centerY);
-      return new THREE.Vector3(wx, wy, wz);
-    });
-    const backCurve = new THREE.CatmullRomCurve3(backPts, false, 'centripetal', 0.45);
-    const backGeo = new THREE.TubeGeometry(backCurve, segs, 0.056, 6, false);
-    group.add(new THREE.Mesh(backGeo, backingMat));
-
-    // Slim standoff pins connecting backing to the dark collar
-    const pinStep = Math.max(2, Math.floor(pts.length / 3));
-    for (let i = 0; i < pts.length; i += pinStep) {
-      const [lx, ly] = pts[i];
-      const theta = baseAngle + lx / collarRadius;
-      const pinGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.14, 6);
-      pinGeo.rotateX(Math.PI / 2);
-      const pin = new THREE.Mesh(pinGeo, standoffMat);
-      pin.position.set(
-        Math.sin(theta) * (collarRadius + 0.06),
-        centerY + ly,
-        Math.cos(theta) * (collarRadius + 0.06)
-      );
-      pin.rotation.y = theta;
-      group.add(pin);
-    }
+    strokeTube(pts, logoRadius, 0.088, faceMat);
+    strokeTube(pts, backRadius, 0.100, backingMat);
   }
 
-  // Glowing dot above 'i'
-  const [dx, dy, dz] = projectToCylinder(1.26, 0.36, 0, baseAngle, neonRadius, centerY);
-  const dotMesh = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 10), neonMat);
-  dotMesh.position.set(dx, dy, dz);
-  group.add(dotMesh);
+  // Dot above 'i'
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), faceMat);
+  dot.position.set(...projectToCylinder(1.28, 0.44, 0, baseAngle, logoRadius, centerY));
+  group.add(dot);
+
+  // Two slim curved rails that carry the letters in front of the open gap
+  for (const railY of [-0.22, 0.06]) {
+    const railPts = [];
+    for (let k = 0; k <= 8; k++) {
+      const lx = -1.75 + (k / 8) * 3.2;
+      railPts.push(new THREE.Vector3(...projectToCylinder(lx, railY, 0, baseAngle, logoRadius - 0.20, centerY)));
+    }
+    group.add(new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 16, 0.028, 6, false),
+      railMat
+    ));
+  }
 
   return group;
 }

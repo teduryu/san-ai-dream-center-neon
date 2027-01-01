@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { BELT_TEXT_1963 } from '../constants.js';
 // Shared PBR materials and procedural high-resolution CanvasTextures
-// for signage, banners, perforated diamond faces, luminous ceilings, stone ashlar, wire glass, and clocks.
+// for signage, banners, luminous ceilings, stone ashlar, wire glass, and clocks.
 
 export function createMaterials() {
 
@@ -134,7 +135,6 @@ export function createMaterials() {
     roughness: 0.38,
   });
 
-  const perfTex = createPerforatedTexture();
   const diamondShellMat = new THREE.MeshStandardMaterial({
     color: 0x222328,
     metalness: 0.55,
@@ -142,23 +142,22 @@ export function createMaterials() {
   });
 
   const diamondBezelMat = new THREE.MeshStandardMaterial({
-    color: 0x8c929c,
-    metalness: 0.78,
-    roughness: 0.28,
+    color: 0x4a1a14,
+    metalness: 0.2,
+    roughness: 0.5,
   });
 
   const diamondFaceMat = new THREE.MeshStandardMaterial({
-    color: 0x201c1c,
-    map: perfTex,
-    emissive: new THREE.Color(0xff9818),
-    emissiveIntensity: 1.65,
-    metalness: 0.22,
-    roughness: 0.36,
+    color: 0xb5301f,
+    emissive: new THREE.Color(0xff3a1e),
+    emissiveIntensity: 0.3,
+    metalness: 0.05,
+    roughness: 0.55,
   });
 
   const sanAiRedNeon = new THREE.MeshStandardMaterial({
     color: 0xff3b2f,
-    emissive: new THREE.Color(0xff2619),
+    emissive: new THREE.Color(0xff2434),
     emissiveIntensity: 1.35,
     roughness: 0.18,
     metalness: 0.08,
@@ -437,45 +436,6 @@ function createWireGlassTexture() {
   return tex;
 }
 
-function createPerforatedTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-
-  ctx.fillStyle = '#33343a';
-  ctx.fillRect(0, 0, 512, 512);
-
-  const grad = ctx.createLinearGradient(0, 0, 512, 0);
-  for (let i = 0; i <= 8; i++) {
-    grad.addColorStop(i / 8, i % 2 === 0 ? '#ffffff' : '#d8d8d8');
-  }
-
-  ctx.fillStyle = grad;
-  const stepX = 16;
-  const stepY = 14;
-  for (let row = 0; row * stepY < 512; row++) {
-    const y = row * stepY + 7;
-    const xOff = (row % 2) * (stepX * 0.5);
-    for (let x = xOff + 4; x < 512; x += stepX) {
-      ctx.beginPath();
-      ctx.arc(x, y, 4.9, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  ctx.strokeStyle = 'rgba(20, 20, 24, 0.45)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 508, 508);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 3);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 function drawBeltGlyphs(ctx, W, H, presetId, mode = 'front') {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -505,9 +465,16 @@ function drawBeltGlyphs(ctx, W, H, presetId, mode = 'front') {
   };
 
   if (presetId === 'english1963') {
-    ctx.font = '900 132px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
-    for (let i = 0; i < 2; i++) {
-      paintText('MITSUBISHI ELECTRIC MFG. CO.', ((i + 0.5) / 2) * W, H * 0.53, '#15181e', 0.84);
+    // Condensed bold capitals, each ~1.2 m tall and ~0.74 m wide on the belt
+    ctx.font = '900 338px "Helvetica Neue", Arial, sans-serif';
+    const pxPerDeg = W / 360;
+    const scaleX = (pxPerDeg * 5.5) / ctx.measureText('E').width;
+    for (const word of BELT_TEXT_1963.words) {
+      [...word.text].forEach((ch, i) => {
+        // The belt cylinder is turned -90 deg, so azimuth 0 falls on u = 0.25
+        const azimuth = word.startDeg + i * BELT_TEXT_1963.pitchDeg;
+        paintText(ch, (azimuth + 90 + 360) % 360 * pxPerDeg, H * 0.53, '#15181e', scaleX);
+      });
     }
   } else if (presetId === 'hiragana1963') {
     ctx.font = '900 182px "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
@@ -544,7 +511,7 @@ function drawBeltGlyphs(ctx, W, H, presetId, mode = 'front') {
 
 // 3D Channel-Letter Belt Texture Set (F-12): backlit acrylic diffuser + raised metallic return + crisp front face
 export function createBeltChannelTextures(presetId) {
-  const W = 4096;
+  const W = presetId === 'english1963' ? 8192 : 4096;
   const H = 384;
 
   // 1. Backlit milky acrylic background with subtle letter drop shadow & panel seams

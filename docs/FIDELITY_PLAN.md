@@ -4,7 +4,7 @@
 
 ## 運用ルール（ミス・漏れ防止ガバナンス）
 
-1. **ID管理（Single Source of Truth）**: 全改善項目に `F-01`〜`F-34` の一意IDを付与し、1 PR あたり 2〜4 ID に絞って実装・マージする。
+1. **ID管理（Single Source of Truth）**: 全改善項目に `F-01`〜`F-39` の一意IDを付与し、1 PR あたり 2〜4 ID に絞って実装・マージする。
 2. **マジックナンバー禁止**: 新規ジオメトリの座標・寸法はすべて `src/constants.js` の `DIM` 定数から相対計算する。
 3. **根拠区分**:
    - `[VERIFIED]`: 一次史料・公的記録・建築専門誌・開館期写真等で確認済みの仕様。
@@ -17,13 +17,13 @@
 
 ---
 
-## Fidelity Ledger（全34項目）
+## Fidelity Ledger（全39項目）
 
 ### Phase 0: 計画基盤・クリーンアップ・回帰チェック土台（PR-01）
 
 | ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
 | :--- | :---: | :---: | :---: | :--- | :--- |
-| `F-01` | [x] | PR-01 | `[VERIFIED]` | `docs/FIDELITY_PLAN.md` | 全34項目のID付きFidelity台帳と検収ゲートを策定 |
+| `F-01` | [x] | PR-01 | `[VERIFIED]` | `docs/FIDELITY_PLAN.md` | 全34項目（当初）のID付きFidelity台帳と検収ゲートを策定 |
 | `F-02` | [x] | PR-01 | `[VERIFIED]` | `index.html`, `src/constants.js`, `src/core/renderer.js`, `README.md` | 未使用の旧r128 Bloom CDN 6本・未使用 `bloom*` 定数・デッド分岐・README誤記・カメラ選択肢ラベルズレを除去 |
 | `F-03` | [x] | PR-01 | `[VERIFIED]` | `scripts/check_sync.py` | `constants.js` ↔ `build_glb.py` の主要寸法一致・HTMLプリセット整合・Fidelity台帳集計を行う自動検証スクリプトを導入 |
 
@@ -88,6 +88,18 @@
 | `F-33` | [x] | PR-13 | `[VERIFIED]` | `scripts/build_glb.py` | Web版（PR #6〜Phase 4）の全主要ジオメトリ（1,296管、3Dスリーダイヤ、凸面黒鏡136枚、キャノピー、コイコリン、スカイクロック針、裏手設備、1F扉、屋上トラスKブレース・ゴンドラ等）を完全同期し `--lod high|standard` を提供 |
 | `F-34` | [x] | PR-14 | `[VERIFIED]` | `README.md`, `docs/SPEC.md`, `docs/FIDELITY_PLAN.md` | 全視点・時間帯でのFPS／ドローコール最終検収、`[ASSUMED]` 項目の一次資料照合、ドキュメント最終更新 |
 
+### Phase 7: 当時の写真との照合 — ネオン塔（PR-40）
+
+1963年1月の夜景、1964年10月と1970年のカラー写真から列数・段数・寸法を測り、`F-09`・`F-12`・`F-13`・`F-14` の形を置き換えた。
+
+| ID | 状態 | PR | 根拠 | 対象ファイル | 内容・完了基準 |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| `F-35` | [x] | PR-40 | `[VERIFIED]` | `src/constants.js`, `src/core/geometry.js`, `src/builders/neonTower.js` | 格子を36列12段の平らなX格子から、48列8段の外へ飛び出す白い星形格子へ変更 |
+| `F-36` | [x] | PR-40 | `[VERIFIED]` | `src/core/geometry.js`, `src/builders/neonTower.js` | スリーダイヤを長さ3.80 m・幅2.20 mに広げ、平行な管を丸い光の粒の並びへ、昼の色を黒から赤へ変更 |
+| `F-37` | [x] | PR-40 | `[VERIFIED]` | `src/builders/collar.js`, `src/core/materials.js` | 帯の文字を幅の狭い太字の1回並びに、帯の下を放射状の鉄骨が見える隙間に、`San-ai` を太い筆記体に変更（隙間の奥行きと裏の2面は推定） |
+| `F-38` | [x] | PR-40 | `[VERIFIED]` | `src/builders/neonTower.js`, `src/controls/sequencer.js` | 頂部の手すりと高いマストを外し、ゴンドラは開館点灯式のときだけ表示 |
+| `F-39` | [x] | PR-40 | `[ASSUMED]` | `src/controls/sequencer.js`, `index.html` | 止まった写真の姿 `photo1963` を初期表示に追加。塔の白い光とスリーダイヤの赤は、夜のカラー写真が見つかるまでの推定 |
+
 ---
 
 ## 一次資料で最終裏取りすべき未確定パラメータ
@@ -95,14 +107,14 @@
 公開Web資料だけでは完全照合できていない以下の項目は、『新建築』1963年3月号（第38巻3号）・『空間と技術：日建設計・林グループの軌跡』（1973年）・『照明学会誌』（1963年）・三菱電機／昭和ネオンのアーカイブ写真等を参照できた段階で `src/constants.js` を更新する。
 
 1. **構造寸法**: 円筒外径（現状 `14.20 m`）、中心コア径（現状 `4.40 m`、一部Web資料に `2.7 m` / `7.7 m` の記載あり）、各階階高・スラブ厚・マリオン断面実寸。
-2. **ネオン塔仕様**: 縦ネオン管の実本数・管径・色配列、スリーダイヤの厳密な寸法、1963年1月13日開館当日の電照帯文字表記。
+2. **ネオン塔仕様**: 夜の色と点灯プログラム、縦ネオン管の実本数・管径、スリーダイヤの図面寸法、電照帯の裏側の文字、1963年1月13日開館当日の電照帯文字表記。
 3. **細部仕様**: 1963年当時の曲面ガラスの色味、光天井ルーバーピッチと色温度（K）、4F翼壁の `RICOH` 刻印が開館当初からあったか後年追加か、非常用進入口（赤三角）の有無。
 
 ---
 
 ## 最終QA監査サマリー（PR-14 / `F-34`）
 
-- **全34項目完了率**: **34 / 34（100%）**（`[VERIFIED]` 28項目 / `[ASSUMED]` 6項目）
+- **PR-14 時点の全34項目完了率**: **34 / 34（100%）**（`[VERIFIED]` 28項目 / `[ASSUMED]` 6項目）。数値は PR-14 時点のもので、`F-35` 以降の現状は `docs/SPEC.md` を参照
 - **自動整合・構文検証**:
   - `python3 scripts/check_sync.py`: PASS（`src/constants.js` 41定数中 33 ユニーク定数・34 アサーション ↔ `scripts/build_glb.py` 一致、HTMLプリセット整合、ESM衛生チェック OK、34/34完了）
   - 全 12 本の ES Module（`src/**/*.js`, 計 7,113 行）: `node --check --input-type=module` PASS、`console.log` 残存 0 件、DOM ID 参照欠損 0 件
