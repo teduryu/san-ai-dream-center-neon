@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BELT_TEXT_1963 } from '../constants.js';
+import { BELT_TEXT_1963, DIM } from '../constants.js';
+import { SAN_AI_STROKES } from './geometry.js';
 // Shared PBR materials and procedural high-resolution CanvasTextures
 // for signage, banners, luminous ceilings, stone ashlar, wire glass, and clocks.
 
@@ -30,7 +31,7 @@ export function createMaterials() {
   });
 
   // 24-bay curved tempered glass with subtle silicone seam map + physical Schlick Fresnel (F-07)
-  const glassSeamTex = createGlassSeamTexture(18, 9);
+  const glassSeamTex = createGlassSeamTexture(18, 1);
   const glassCurtain = new THREE.MeshPhysicalMaterial({
     color: 0xb8d2ea,
     map: glassSeamTex.colorMap,
@@ -74,10 +75,20 @@ export function createMaterials() {
     metalness: 0.04,
   });
 
+  // Central core: pale cladding with fine vertical ribs, as seen through the glass on the Jan 1963 photo
+  const coreRibTex = createCoreRibTexture();
   const coreWall = new THREE.MeshStandardMaterial({
-    color: 0x7b7770,
-    roughness: 0.76,
-    metalness: 0.10,
+    color: 0xb9b0a0,
+    map: coreRibTex,
+    roughness: 0.78,
+    metalness: 0.02,
+  });
+
+  // Thin dark frame line at each floor edge (the only horizontal member of the 1963 glass wall)
+  const floorLineMat = new THREE.MeshStandardMaterial({
+    color: 0x24262a,
+    metalness: 0.55,
+    roughness: 0.45,
   });
 
   const ashlarTex = createStoneAshlarTexture();
@@ -164,6 +175,7 @@ export function createMaterials() {
   });
 
   const luminousCeilingTex = createLuminousCeilingTexture();
+  const luminousRimTex = createLuminousRimTexture();
 
   return {
     stainless,
@@ -174,6 +186,7 @@ export function createMaterials() {
     wireGlassCurtain,
     concreteFloor,
     coreWall,
+    floorLineMat,
     rearStone,
     podiumStone,
     nagareReliefStone,
@@ -186,84 +199,137 @@ export function createMaterials() {
     diamondFaceMat,
     sanAiRedNeon,
     luminousCeilingTex,
+    luminousRimTex,
+    coreRibTex,
   };
 }
 
-// Radial 24-bay + concentric 4-ring 2,000-lux luminous ceiling diffuser texture (Photo 2)
+// Radial pleated luminous ceiling (F-42)
 function createLuminousCeilingTexture() {
+  // One pleat of the radial fan ceiling (repeated 72 times around the core):
+  // u runs across the pleat, v from the core (0) to the rim (1).
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 1024;
+  c.width = 128;
+  c.height = 256;
   const ctx = c.getContext('2d');
-  const cx = 512;
-  const cy = 512;
-
-  // Warm 1963 fluorescent white-amber radial gradient
-  const grad = ctx.createRadialGradient(cx, cy, 140, cx, cy, 500);
-  grad.addColorStop(0.0, '#fff2cf');
-  grad.addColorStop(0.45, '#fff9e6');
-  grad.addColorStop(0.85, '#ffefc8');
-  grad.addColorStop(1.0, '#f0d8a8');
+  const grad = ctx.createLinearGradient(0, 0, 128, 0);
+  grad.addColorStop(0.0, '#8f8674');
+  grad.addColorStop(0.16, '#d8cfb9');
+  grad.addColorStop(0.42, '#fffaf0');
+  grad.addColorStop(0.62, '#fffaf0');
+  grad.addColorStop(0.86, '#cfc6b0');
+  grad.addColorStop(1.0, '#8f8674');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1024, 1024);
+  ctx.fillRect(0, 0, 128, 256);
 
-  // Subtle per-bay / per-ring 1960s fluorescent lamp color-temperature & aging variation (F-25)
-  const ringRadii = [160, 232, 310, 396, 496];
-  const lampTints = [
-    'rgba(255, 232, 185, 0.22)', // warmer 3200K tube
-    'rgba(244, 250, 255, 0.16)', // slightly cooler 4200K replacement tube
-    'rgba(255, 242, 208, 0.12)', // nominal 3700K
-    'rgba(232, 214, 178, 0.24)', // slightly dimmer aged ballast
-  ];
-  for (let rIdx = 0; rIdx < ringRadii.length - 1; rIdx++) {
-    const r0 = ringRadii[rIdx];
-    const r1 = ringRadii[rIdx + 1];
-    for (let s = 0; s < 24; s++) {
-      const a0 = (s / 24) * Math.PI * 2;
-      const a1 = ((s + 1) / 24) * Math.PI * 2;
-      const h = Math.abs(Math.sin((s * 17 + rIdx * 31) * 12.9898) * 43758.5453);
-      const tintIdx = Math.floor((h % 1) * lampTints.length);
-      ctx.fillStyle = lampTints[tintIdx];
+  // Brighter toward the rim (canvas top = v 1), where the pleats widen
+  const fall = ctx.createLinearGradient(0, 0, 0, 256);
+  fall.addColorStop(0.0, 'rgba(255, 255, 255, 0.35)');
+  fall.addColorStop(0.5, 'rgba(255, 255, 255, 0.05)');
+  fall.addColorStop(1.0, 'rgba(70, 62, 48, 0.22)');
+  ctx.fillStyle = fall;
+  ctx.fillRect(0, 0, 128, 256);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Lit vertical rim of the ceiling: flat milky panels with faint joints, 48 around the circle
+function createLuminousRimTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fffaf0';
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.fillStyle = 'rgba(120, 110, 92, 0.45)';
+  ctx.fillRect(0, 0, 3, 64);
+  ctx.fillRect(125, 0, 3, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.repeat.set(48, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createCoreRibTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 8;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 64, 0);
+  grad.addColorStop(0.0, '#8d887e');
+  grad.addColorStop(0.12, '#dcd8d0');
+  grad.addColorStop(0.5, '#ffffff');
+  grad.addColorStop(0.88, '#dcd8d0');
+  grad.addColorStop(1.0, '#8d887e');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 8);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.repeat.set(96, 1); // ~0.2 m rib pitch around the 6.3 m core
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Lit white band between 3F and 4F (Jan 1963 photo): "三" and "愛" on the two front panes,
+ * and a small "San-ai" script about 72 degrees to each side [ASSUMED lettering size there].
+ * The texture covers the full circle; u = 0 is the back of the building, u = 0.5 the front.
+ */
+export function createSanAiBandTexture() {
+  const W = 4096;
+  const H = 128;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fffaf0';
+  ctx.fillRect(0, 0, W, H);
+  const shade = ctx.createLinearGradient(0, 0, 0, H);
+  shade.addColorStop(0.0, 'rgba(120, 110, 92, 0.30)');
+  shade.addColorStop(0.18, 'rgba(120, 110, 92, 0.0)');
+  shade.addColorStop(0.82, 'rgba(120, 110, 92, 0.0)');
+  shade.addColorStop(1.0, 'rgba(120, 110, 92, 0.30)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, W, H);
+
+  const px = (deg) => W * (0.5 + deg / 360);
+  ctx.fillStyle = '#17130f';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 84px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif CJK JP", serif';
+  ctx.fillText('三', px(-6.2), H * 0.53);
+  ctx.fillText('愛', px(6.4), H * 0.53);
+
+  ctx.strokeStyle = '#17130f';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const scale = 42;
+  for (const deg of [-72, 72]) {
+    const x0 = px(deg) + 0.4 * scale;
+    const y0 = H * 0.53;
+    for (const pts of SAN_AI_STROKES) {
       ctx.beginPath();
-      ctx.arc(cx, cy, r1, a0, a1);
-      ctx.arc(cx, cy, r0, a1, a0, true);
-      ctx.closePath();
-      ctx.fill();
+      pts.forEach(([lx, ly], i) => {
+        if (i === 0) ctx.moveTo(x0 + lx * scale, y0 - ly * scale);
+        else ctx.lineTo(x0 + lx * scale, y0 - ly * scale);
+      });
+      ctx.stroke();
     }
-  }
-
-  // Subtle concentric aluminum diffuser louver rings
-  ctx.strokeStyle = 'rgba(130, 115, 92, 0.42)';
-  for (const r of [190, 265, 340, 415, 488]) {
-    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // 24 radial structural ceiling louver spokes (aligned with 24 curtain wall bays)
-  ctx.strokeStyle = 'rgba(115, 102, 84, 0.48)';
-  ctx.lineWidth = 5;
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * 160, cy + Math.sin(a) * 160);
-    ctx.lineTo(cx + Math.cos(a) * 510, cy + Math.sin(a) * 510);
-    ctx.stroke();
-  }
-
-  // 48 finer intermediate egg-crate ribs
-  ctx.strokeStyle = 'rgba(130, 115, 95, 0.22)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 48; i++) {
-    const a = ((i + 0.5) / 48) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * 265, cy + Math.sin(a) * 265);
-    ctx.lineTo(cx + Math.cos(a) * 510, cy + Math.sin(a) * 510);
-    ctx.stroke();
+    ctx.arc(x0 + 1.28 * scale, y0 - 0.44 * scale, 5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -312,6 +378,100 @@ function createStoneAshlarTexture() {
   return tex;
 }
 
+/**
+ * Light from the luminous floors, computed in the surface shader instead of with point lights.
+ * Inside the glass every surface of a lit floor receives soft light from its ceiling, down to the floor.
+ * Outside, walls and pavement receive light from the glowing cylinder as a whole, fading with distance.
+ */
+export function createFloorGlow() {
+  const uniforms = {
+    uFloorY: { value: DIM.FLOOR_Y.slice() },
+    uFloorGlow: { value: new Array(9).fill(1) },
+    uGlowAll: { value: 1 },
+    uGlowColor: { value: new THREE.Color(0xffefd2) },
+  };
+  const inner = (DIM.CYL_INNER_RADIUS + 0.12).toFixed(3);
+  const outer = DIM.CYL_RADIUS.toFixed(3);
+  const top = DIM.BUILDING_HEIGHT.toFixed(3);
+
+  function attach(mat) {
+    if (mat.userData.floorGlow || !mat.isMeshStandardMaterial || mat.transparent) return;
+    mat.userData.floorGlow = true;
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vGlowPos;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vec4 glowPos = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            glowPos = instanceMatrix * glowPos;
+          #endif
+          vGlowPos = (modelMatrix * glowPos).xyz;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vGlowPos;
+          uniform float uFloorY[10];
+          uniform float uFloorGlow[9];
+          uniform float uGlowAll;
+          uniform vec3 uGlowColor;`)
+        .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+          #if defined(RE_IndirectDiffuse)
+          {
+            vec3 gN = inverseTransformDirection(normal, viewMatrix);
+            float gR = length(vGlowPos.xz);
+            float glow = 0.0;
+            if (gR < ${inner} && vGlowPos.y < ${top}) {
+              // Slabs and ceilings keep most of the sky light out of the rooms
+              irradiance *= 0.35;
+              #if defined(RE_IndirectSpecular)
+                iblIrradiance *= 0.35;
+                radiance *= 0.45;
+              #endif
+              for (int i = 0; i < 9; i++) {
+                float h = (vGlowPos.y - uFloorY[i]) / (uFloorY[i + 1] - uFloorY[i]);
+                if (h >= 0.0 && h < 1.0) {
+                  glow = uFloorGlow[i] * (1.35 + 0.60 * gN.y + 0.45 * h);
+                }
+              }
+            } else {
+              vec2 toAxis = -vGlowPos.xz / max(gR, 0.001);
+              float facing = max(dot(gN.xz, toAxis), 0.0);
+              float near = ${outer} / max(gR, ${outer});
+              float below = 1.0 - smoothstep(${top} - 4.0, ${top} + 3.0, vGlowPos.y);
+              // Faces that look away from the glass on the glass wall itself (mullions, floor lines) stay dark
+              float apart = smoothstep(${outer} + 0.4, ${outer} + 2.0, gR);
+              glow = uGlowAll * below * (1.1 * facing * near + apart * near * near * (5.0 * max(gN.y, 0.0) + 0.35));
+            }
+            irradiance += uGlowColor * glow * GLOW_GAIN;
+            #if defined(RE_IndirectSpecular)
+              radiance += uGlowColor * glow * 0.28;
+            #endif
+          }
+          #endif`)
+        .replace(/GLOW_GAIN/g, '1.55');
+    };
+    mat.customProgramCacheKey = () => 'floor_glow';
+    mat.needsUpdate = true;
+  }
+
+  return {
+    // Lamps shine by themselves and must not be lit a second time
+    exclude(mat) {
+      mat.userData.floorGlow = true;
+    },
+    attachTo(object) {
+      object.traverse((o) => {
+        if (!o.isMesh) return;
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) attach(m);
+      });
+    },
+    setFloor(f, value) {
+      uniforms.uFloorGlow.value[f] = value;
+      uniforms.uGlowAll.value = uniforms.uFloorGlow.value.reduce((a, b) => a + b, 0) / 9;
+    },
+  };
+}
+
 // Injects physical Schlick Fresnel opacity & grazing-angle Ginza rim reflection
 // (clamped below HDR bloom threshold so glass never blows out on zoom/angle changes)
 function attachCurvedGlassFresnel(mat, grazingOpacity, rimStrength) {
@@ -347,16 +507,10 @@ function createGlassSeamTexture(bayCols, floorRows) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Thin dark silicone perimeter sealant + mid-floor horizontal joint
-  ctx.strokeStyle = 'rgba(22, 28, 36, 0.55)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 252, 252);
-  ctx.strokeStyle = 'rgba(28, 36, 46, 0.35)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 123);
-  ctx.lineTo(256, 123);
-  ctx.stroke();
+  // Thin dark sealant along the vertical edges only: each pane is one sheet from floor to ceiling
+  ctx.fillStyle = 'rgba(22, 28, 36, 0.55)';
+  ctx.fillRect(0, 0, 4, 256);
+  ctx.fillRect(252, 0, 4, 256);
 
   const colorMap = new THREE.CanvasTexture(c);
   colorMap.wrapS = THREE.RepeatWrapping;
@@ -372,14 +526,9 @@ function createGlassSeamTexture(bayCols, floorRows) {
   const rCtx = rC.getContext('2d');
   rCtx.fillStyle = '#1d1d1d'; // ~0.11 roughness across glass pane
   rCtx.fillRect(0, 0, 256, 256);
-  rCtx.strokeStyle = '#d4d4d4'; // ~0.83 roughness on silicone gasket seam
-  rCtx.lineWidth = 6;
-  rCtx.strokeRect(2, 2, 252, 252);
-  rCtx.lineWidth = 3;
-  rCtx.beginPath();
-  rCtx.moveTo(0, 123);
-  rCtx.lineTo(256, 123);
-  rCtx.stroke();
+  rCtx.fillStyle = '#d4d4d4'; // ~0.83 roughness on silicone gasket seam
+  rCtx.fillRect(0, 0, 6, 256);
+  rCtx.fillRect(250, 0, 6, 256);
 
   const roughnessMap = new THREE.CanvasTexture(rC);
   roughnessMap.wrapS = THREE.RepeatWrapping;

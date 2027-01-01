@@ -11,24 +11,26 @@ export const DIM = {
   CYL_RADIUS: 7.10,            // Outer radius (diameter 14.2 m)
   CYL_GLASS_RADIUS: 7.04,      // Curved glass curtain wall radius
   CYL_INNER_RADIUS: 6.82,      // Inner slab / ceiling edge radius
-  CORE_RADIUS: 2.20,           // Central steel/SRC elevator & stair core (diameter 4.4 m)
+  CORE_RADIUS: 3.15,           // Central elevator & stair core (diameter 6.3 m, measured on the Jan 1963 photo)
   CURTAIN_BAYS: 24,            // 24 radial segments (15 deg each, matching 24-seg PC slabs)
 
-  // Floor elevations (bottom Y of each floor, 1F..9F + Roof slab at 31.0)
+  // Floor elevations (bottom Y of each floor, 1F..9F + Roof slab at 31.0), measured on the Jan 1963 photo:
+  // three taller San-ai shop floors, then six equal 3.2 m showroom floors
   FLOOR_Y: [
-    0.0,   // 1F (height 4.2 m)
-    4.2,   // 2F (height 3.5 m)
-    7.7,   // 3F (height 3.4 m)
-    11.1,  // 4F (height 3.3 m)
-    14.4,  // 5F (height 3.3 m)
-    17.7,  // 6F (height 3.3 m)
-    21.0,  // 7F (height 3.3 m)
-    24.3,  // 8F (height 3.3 m)
-    27.6,  // 9F (height 3.4 m)
+    0.0,   // 1F (height 4.0 m)
+    4.0,   // 2F (height 3.6 m)
+    7.6,   // 3F (height 4.3 m, including the "三愛" band)
+    11.9,  // 4F (height 3.2 m)
+    15.1,  // 5F (height 3.2 m)
+    18.3,  // 6F (height 3.2 m)
+    21.5,  // 7F (height 3.2 m)
+    24.7,  // 8F (height 3.2 m)
+    27.9,  // 9F (height 3.1 m)
     31.0,  // Roof slab top
   ],
   SLAB_THICKNESS: 0.34,
-  SPANDREL_HEIGHT: 0.52,
+  FLOOR_LINE_HEIGHT: 0.20,     // Thin dark line at each floor edge; the glass runs from floor to ceiling
+  LIT_BAND_HEIGHTS: [0.90, 0.85, 1.10], // Lit white bands hanging below the 2F, 3F and 4F slabs (measured)
 
   // Open shadow gap under the overhanging belt, carried by radiating steel struts (31.0 m - 33.2 m)
   COLLAR_BOTTOM: 31.0,
@@ -67,7 +69,7 @@ export const DIM = {
   WING_ANGLE: 0.52,            // 30 deg swept-back angle matching aerial photo (4.pdf)
   WING_LENGTH: 5.5,            // Outward projection along street frontage from cylinder tangent
   WING_THICKNESS: 0.78,
-  WING_HEIGHT: 14.4,           // Reaches top of 4F (DIM.FLOOR_Y[4] = 14.4 m)
+  WING_HEIGHT: 14.4,           // Reaches into the 4F storey (4F is 11.9 - 15.1 m)
 
   // Rear-Right Service / Staircase Tower ("後ろのサービスタワー", +X / -Z, rotated +16 deg)
   REAR_WING_WIDTH: 4.9,        // Front clock face width
@@ -215,6 +217,15 @@ export const NEON_MODES = {
 };
 
 export const CAMERA_PRESETS = {
+  // Opening view: the whole tower from the crossing. `fit` is the box (m) that must stay inside the frame;
+  // the camera distance follows from it and from the window's aspect ratio.
+  whole: {
+    id: 'whole',
+    label: '全景（交差点から塔の上まで）',
+    pos: [18, 15, 64],
+    target: [1.0, 23.6, 0],
+    fit: { width: 30, height: 58 },
+  },
   ginza4: {
     id: 'ginza4',
     label: '銀座四丁目交差点 見上げ',
