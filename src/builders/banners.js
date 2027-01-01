@@ -14,7 +14,8 @@ export function buildGlassBanners() {
     future1968: new THREE.Group(),
   };
 
-  const r = DIM.CYL_GLASS_RADIUS - 0.12;
+  // Hang cleanly outside curtain-wall mullions (7.293 m) & spandrel bands (7.125 m)
+  const r = DIM.CYL_RADIUS + 0.22;
 
   function addCurvedBanner(targetGroup, { thetaStart, thetaLen, yBot, yTop, texConfig }) {
     const h = yTop - yBot;

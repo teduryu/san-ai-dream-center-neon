@@ -92,15 +92,26 @@ function init() {
     });
   }
 
-  elAudio.addEventListener('click', () => {
-    const on = sequencer.toggleAudio();
+  function syncAudioButton(on) {
     elAudio.textContent = on ? '🔊 音楽連動サウンド ON' : '🔇 音楽連動サウンド OFF';
     elAudio.classList.toggle('active', on);
+  }
+  sequencer.setAudioStateListener(syncAudioButton);
+
+  elAudio.addEventListener('click', () => {
+    const on = sequencer.toggleAudio();
+    syncAudioButton(on);
     if (on && elMode.value !== 'musicSync') {
       elMode.value = 'musicSync';
       sequencer.setMode('musicSync', clockTime);
     }
   });
+
+  // Start HUD collapsed on narrow mobile viewports to keep the 3D scene & title badge clear
+  if (window.innerWidth <= 640) {
+    elPanel.classList.add('collapsed');
+    elToggleHud.textContent = '設定を開く';
+  }
 
   elToggleHud.addEventListener('click', () => {
     elPanel.classList.toggle('collapsed');

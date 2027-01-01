@@ -1023,7 +1023,8 @@ export function buildMainBuilding(materials) {
   const guardMidInst = new THREE.InstancedMesh(guardMidGeo, materials.stainless, 8);
   const guardPostInst = new THREE.InstancedMesh(guardPostGeo, materials.stainless, 8 * DIM.CURTAIN_BAYS);
 
-  const sudareR = DIM.CYL_INNER_RADIUS - 0.22;
+  // Keep sudare cords clear of perimeter HVAC grilles (r = 6.53..6.75 m) & guardrails (6.40 m)
+  const sudareR = DIM.CYL_INNER_RADIUS - 0.31;
   const sudareCordGeo = new THREE.CylinderGeometry(0.008, 0.008, 1.0, 4);
   const sudareTrackGeo = new THREE.TorusGeometry(sudareR, 0.018, 6, 64);
   sudareTrackGeo.rotateX(Math.PI / 2);
@@ -1038,7 +1039,7 @@ export function buildMainBuilding(materials) {
     const fIdx = f - 1;
     const yBase = DIM.FLOOR_Y[f] + DIM.SLAB_THICKNESS;
     const yCeil = DIM.FLOOR_Y[f + 1] - 0.34;
-    const cordH = yCeil - (yBase + 0.14);
+    const cordH = yCeil - (yBase + 0.18);
 
     dummy.scale.set(1, 1, 1);
     dummy.rotation.set(0, 0, 0);
@@ -1069,7 +1070,7 @@ export function buildMainBuilding(materials) {
       const swagStart = floorPhase + (swag / 6) * Math.PI * 2;
       for (let c = 0; c < 12; c++) {
         const a = swagStart + c * 0.036;
-        dummy.position.set(Math.sin(a) * sudareR, yBase + 0.14 + cordH * 0.5, Math.cos(a) * sudareR);
+        dummy.position.set(Math.sin(a) * sudareR, yBase + 0.18 + cordH * 0.5, Math.cos(a) * sudareR);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, cordH, 1);
         dummy.updateMatrix();
@@ -1367,7 +1368,7 @@ export function buildMainBuilding(materials) {
     const topShoe = new THREE.Mesh(new THREE.BoxGeometry(dp.w + 0.02, 0.08, 0.045), materials.stainless);
     topShoe.position.set(dp.x, 2.57, dp.z);
     const botKick = new THREE.Mesh(new THREE.BoxGeometry(dp.w + 0.02, 0.15, 0.045), materials.stainless);
-    botKick.position.set(dp.x, 0.09, dp.z);
+    botKick.position.set(dp.x, 0.435, dp.z);
     const band = new THREE.Mesh(new THREE.BoxGeometry(dp.w - 0.04, 0.055, 0.024), safetyBandMat);
     band.position.set(dp.x, 1.18, dp.z);
     entranceGroup.add(gPane, topShoe, botKick, band);
@@ -1378,23 +1379,25 @@ export function buildMainBuilding(materials) {
   doorHandleR.position.set(0.14, 1.18, 0.18);
   entranceGroup.add(doorHandleL, doorHandleR);
 
-  // Recessed stainless floor sliding track & ribbed entrance mat (床レール／マット)
+  // Granitic threshold step bridging sitePlinth (0.14 m) to 1F slab (0.34 m), track & ribbed mat
+  const entStep = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.20, 0.72), materials.rearStone);
+  entStep.position.set(0, 0.24, 0.16);
   const floorTrack = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.024, 0.24), materials.stainless);
-  floorTrack.position.set(0, 0.152, 0.10);
-  const entMatFloor = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.022, 1.65), entMatFloorMat);
-  entMatFloor.position.set(0, 0.156, -0.35);
-  entranceGroup.add(floorTrack, entMatFloor);
+  floorTrack.position.set(0, 0.352, 0.10);
+  const entMatFloor = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.022, 1.48), entMatFloorMat);
+  entMatFloor.position.set(0, 0.354, -0.76);
+  entranceGroup.add(entStep, floorTrack, entMatFloor);
 
   // Glass Vestibule (風除室) extending 1.55 m inward with luminous ceiling soffit & inner portal
   const vestDepth = 1.55;
   for (const sx of [-1, 1]) {
-    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.55, vestDepth), doorGlassMat);
-    sideGlass.position.set(sx * 1.54, 1.35, -vestDepth * 0.5);
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.30, vestDepth), doorGlassMat);
+    sideGlass.position.set(sx * 1.54, 1.52, -vestDepth * 0.5);
     sideGlass.renderOrder = 3;
     const sideTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, vestDepth), materials.stainless);
     sideTop.position.set(sx * 1.54, 2.66, -vestDepth * 0.5);
     const sideBot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, vestDepth), materials.stainless);
-    sideBot.position.set(sx * 1.54, 0.18, -vestDepth * 0.5);
+    sideBot.position.set(sx * 1.54, 0.40, -vestDepth * 0.5);
     entranceGroup.add(sideGlass, sideTop, sideBot);
   }
   const vestCeil = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.08, vestDepth), vestibuleGlowMat);
@@ -1447,16 +1450,18 @@ export function buildMainBuilding(materials) {
     sd.position.set(sx * 0.39, 1.28, 0.06);
     sd.renderOrder = 3;
     const sk = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.04), materials.stainless);
-    sk.position.set(sx * 0.39, 0.09, 0.06);
+    sk.position.set(sx * 0.39, 0.43, 0.06);
     const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.65, 8), materials.stainless);
     sh.position.set(sx * 0.10, 1.12, 0.12);
     subEntGroup.add(sj, sd, sk, sh);
   }
+  const subStep = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.20, 0.62), materials.rearStone);
+  subStep.position.set(0, 0.24, 0.14);
   const subTrack = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.022, 0.22), materials.stainless);
-  subTrack.position.set(0, 0.152, 0.05);
-  const subMat = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.02, 0.82), entMatFloorMat);
-  subMat.position.set(0, 0.154, 0.34);
-  subEntGroup.add(subHeader, subTrack, subMat);
+  subTrack.position.set(0, 0.352, 0.05);
+  const subMat = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.02, 0.54), entMatFloorMat);
+  subMat.position.set(0, 0.354, 0.20);
+  subEntGroup.add(subHeader, subStep, subTrack, subMat);
   root.add(subEntGroup);
 
   // F-22b: 1F Interior Illuminated Tenant Window Signs ("三愛化粧品 / SHISEIDO • MAX FACTOR")

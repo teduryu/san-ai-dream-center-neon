@@ -320,7 +320,7 @@ export function buildGinzaStreetscape(materials) {
   const chuoBed = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.018, 160), trackStoneMat);
   chuoBed.position.set(CHUO_CX, -0.012, 18);
   const harumiBed = new THREE.Mesh(new THREE.BoxGeometry(160, 0.018, 4.4), trackStoneMat);
-  harumiBed.position.set(20, -0.012, HARUMI_CZ);
+  harumiBed.position.set(20, -0.010, HARUMI_CZ); // +2mm offset avoids coplanar Z-fighting with chuoBed
   root.add(chuoBed, harumiBed);
 
   // 4 rails along Chuo-dori + 4 rails along Harumi-dori
@@ -331,7 +331,7 @@ export function buildGinzaStreetscape(materials) {
   }
   for (const dz of [-1.72, -0.35, 0.35, 1.72]) {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(160, 0.024, 0.075), railSteelMat);
-    rail.position.set(20, 0.002, HARUMI_CZ + dz);
+    rail.position.set(20, 0.004, HARUMI_CZ + dz); // +2mm offset avoids rail crossing Z-fighting
     root.add(rail);
   }
 
@@ -377,7 +377,8 @@ export function buildGinzaStreetscape(materials) {
   // Donated Cylindrical Ginza 4-chome Police Box (三愛寄贈の円筒形銀座四丁目交番)
   // Echoes San-ai's circular architecture right on the prominent SW intersection corner!
   const koban = new THREE.Group();
-  koban.position.set(CHUO_X0 - 2.35, 0.13, HARUMI_Z0 - 2.35);
+  // Seated inward at (11.9, 11.9) so distance to signalCorners[0] (13.9, 13.9) is 2.83 m > roof r=1.88 m
+  koban.position.set(CHUO_X0 - 3.10, 0.13, HARUMI_Z0 - 3.10);
   const kBase = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.52, 0.95, 24), materials.rearStone);
   kBase.position.y = 0.475;
   kBase.castShadow = true;
@@ -398,7 +399,8 @@ export function buildGinzaStreetscape(materials) {
   const kRedLamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), sigRedMat);
   kRedLamp.position.set(1.15, 2.78, 1.15);
   const kSign = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.36, 0.08), kobanSignMat);
-  kSign.position.set(1.08, 2.52, 1.08);
+  // Placed outside kRoof radius (1.88 m) along the 45-deg intersection diagonal
+  kSign.position.set(1.38, 2.50, 1.38);
   kSign.rotation.y = Math.PI * 0.25;
   koban.add(kBase, kGlass, kRoof, kRedLamp, kSign);
   root.add(koban);
@@ -435,7 +437,8 @@ export function buildGinzaStreetscape(materials) {
 
   // 1. Wako Building & Seiko Clock Tower (和光) — NW corner across Harumi-dori
   const wako = new THREE.Group();
-  wako.position.set(-2.5, 0.13, 47.5);
+  // Anchored so wakoCorner (local +11.5, -9.5, r=6.8) clears NW curb (x<=14.5 < 14.72, z>=33.7 > 33.28)
+  wako.position.set(-3.8, 0.13, 50.0);
   const wakoMain = new THREE.Mesh(new THREE.BoxGeometry(26, 29.5, 22), ctxStoneMat);
   wakoMain.position.y = 14.75;
   // Curved corner drum facing Ginza 4-chome

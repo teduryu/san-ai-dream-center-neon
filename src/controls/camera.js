@@ -32,7 +32,8 @@ export function createCameraController(camera, domElement) {
   }
 
   function clampSpherical() {
-    desiredSpherical.phi = Math.max(0.12, Math.min(Math.PI * 0.495, desiredSpherical.phi));
+    // Allow authentic street-level upward views (e.g. ginza4 at phi ~109.6 deg)
+    desiredSpherical.phi = Math.max(0.12, Math.min(Math.PI * 0.65, desiredSpherical.phi));
     desiredSpherical.radius = Math.max(10, Math.min(130, desiredSpherical.radius));
   }
 
@@ -146,6 +147,9 @@ export function createCameraController(camera, domElement) {
 
     offset.setFromSpherical(spherical);
     camera.position.copy(target).add(offset);
+    if (camera.position.y < 1.5) {
+      camera.position.y = 1.5;
+    }
     camera.lookAt(target);
   }
 

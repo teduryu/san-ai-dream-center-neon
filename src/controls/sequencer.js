@@ -70,19 +70,41 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       }
     }
     if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
+      const p = audioCtx.resume();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          audioEnabled = false;
+          if (onAudioStateChange) onAudioStateChange(false);
+        });
+      }
     }
     return true;
+  }
+
+  let onAudioStateChange = null;
+  function setAudioStateListener(fn) {
+    onAudioStateChange = typeof fn === 'function' ? fn : null;
   }
 
   function toggleAudio() {
     if (!audioEnabled) {
       if (ensureAudioGraph()) {
         audioEnabled = true;
+        if (masterGain && audioCtx) {
+          masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+          masterGain.gain.setValueAtTime(0.28, audioCtx.currentTime);
+        }
         nextBeatTime = audioCtx.currentTime + 0.05;
       }
     } else {
       audioEnabled = false;
+      if (audioCtx && audioCtx.state === 'running') {
+        if (masterGain) {
+          masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+          masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.02);
+        }
+        audioCtx.suspend().catch(() => {});
+      }
     }
     return audioEnabled;
   }
@@ -479,6 +501,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     setMode,
     setTimePreset,
     toggleAudio,
+    setAudioStateListener,
     update,
   };
 }

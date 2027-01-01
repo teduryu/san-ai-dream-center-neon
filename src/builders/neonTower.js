@@ -396,9 +396,10 @@ export function buildNeonTower(materials) {
     root.add(post);
   }
 
-  // 6 Perimeter gondola davit stanchions
+  // 6 Perimeter gondola davit stanchions (front-right i=0 is a twin-arm rig anchoring gondola cables)
   const davitBaseGeo = new THREE.BoxGeometry(0.24, 1.05, 0.24);
-  const davitArmGeo = new THREE.BoxGeometry(0.12, 0.12, 0.85);
+  const davitArmGeo = new THREE.BoxGeometry(0.12, 0.12, 1.24);
+  const gondolaHalfSpan = 2.10 / 2 - 0.04; // Matches cable X = +/-1.01 m
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
     const davit = new THREE.Group();
@@ -409,17 +410,32 @@ export function buildNeonTower(materials) {
     );
     davit.rotation.y = a;
 
-    const stand = new THREE.Mesh(davitBaseGeo, materials.spandrelMat);
-    stand.position.y = 0.52;
-    const arm = new THREE.Mesh(davitArmGeo, materials.stainless);
-    arm.position.set(0, 1.02, 0.34);
-    davit.add(stand, arm);
+    if (i === 0) {
+      // Twin davit arms extending to r = TOWER_LATTICE_RADIUS + 0.50 (7.96 m) to anchor both cables
+      for (const sx of [-gondolaHalfSpan, gondolaHalfSpan]) {
+        const stand = new THREE.Mesh(davitBaseGeo, materials.spandrelMat);
+        stand.position.set(sx, 0.52, 0);
+        const arm = new THREE.Mesh(davitArmGeo, materials.stainless);
+        arm.position.set(sx, 1.02, 0.53);
+        davit.add(stand, arm);
+      }
+      const tieBar = new THREE.Mesh(new THREE.BoxGeometry(gondolaHalfSpan * 2 + 0.24, 0.10, 0.12), materials.stainless);
+      tieBar.position.set(0, 1.02, 1.05);
+      davit.add(tieBar);
+    } else {
+      const stand = new THREE.Mesh(davitBaseGeo, materials.spandrelMat);
+      stand.position.y = 0.52;
+      const arm = new THREE.Mesh(davitArmGeo, materials.stainless);
+      arm.position.set(0, 1.02, 0.53);
+      davit.add(stand, arm);
+    }
     root.add(davit);
   }
 
-  // 6e. F-13: Suspended Window-Cleaning Gondola & Dynamic Suspension Cables (Ginza front-right davit, 30 deg)
+  // 6e. F-13: Suspended Window-Cleaning Gondola & Dynamic Suspension Cables (Ginza front-right twin davit, 30 deg)
   const gondolaAngle = Math.PI / 6;
-  const gondolaRadius = DIM.TOWER_LATTICE_RADIUS + 0.34;
+  // r = 7.86 m keeps rubber guide rollers (r_inner = 7.305 m) cleanly clear of mullion noses (7.293 m)
+  const gondolaRadius = DIM.TOWER_LATTICE_RADIUS + 0.40;
   const gondolaAnchorY = DIM.TOWER_CROWN_TOP + 1.02;
   const gondolaRig = new THREE.Group();
   gondolaRig.position.set(
