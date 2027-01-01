@@ -131,7 +131,7 @@ export function createCurvedThreeDiamondGroup({
     for (let k = 0; k < perimeterUV.length - 1; k++) {
       const b0 = wallBase + k * 2;
       const b1 = wallBase + (k + 1) * 2;
-      shellIdx.push(b0, b1, b1 + 1, b0, b1 + 1, b0 + 1);
+      shellIdx.push(b0, b1 + 1, b1, b0, b0 + 1, b1 + 1);
     }
 
     const shellGeo = new THREE.BufferGeometry();
