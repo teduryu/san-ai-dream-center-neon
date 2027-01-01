@@ -345,3 +345,210 @@ export function createCurvedStripGeometry(radius, height, thetaStart, thetaLengt
     thetaLength
   );
 }
+
+/**
+ * Build true 3D direct-mounted "RICOH WATCH" metallic letters and 12/6 o'clock dot markers
+ * with rear standoff pins for the Rear-Right Service Tower ashlar stone facade (F-19).
+ * Exact 12-position circular layout: 12='•', 1..5='R I C O H', 6='•', 7..11='W A T C H'.
+ */
+function buildSansGlyphShape(ch, s) {
+  const shape = new THREE.Shape();
+
+  if (ch === 'I') {
+    shape.moveTo(-0.13 * s, -0.50 * s);
+    shape.lineTo(0.13 * s, -0.50 * s);
+    shape.lineTo(0.13 * s, 0.50 * s);
+    shape.lineTo(-0.13 * s, 0.50 * s);
+    shape.closePath();
+    return shape;
+  }
+
+  if (ch === 'T') {
+    shape.moveTo(-0.13 * s, -0.50 * s);
+    shape.lineTo(0.13 * s, -0.50 * s);
+    shape.lineTo(0.13 * s, 0.28 * s);
+    shape.lineTo(0.44 * s, 0.28 * s);
+    shape.lineTo(0.44 * s, 0.50 * s);
+    shape.lineTo(-0.44 * s, 0.50 * s);
+    shape.lineTo(-0.44 * s, 0.28 * s);
+    shape.lineTo(-0.13 * s, 0.28 * s);
+    shape.closePath();
+    return shape;
+  }
+
+  if (ch === 'H') {
+    shape.moveTo(-0.40 * s, -0.50 * s);
+    shape.lineTo(-0.16 * s, -0.50 * s);
+    shape.lineTo(-0.16 * s, -0.11 * s);
+    shape.lineTo(0.16 * s, -0.11 * s);
+    shape.lineTo(0.16 * s, -0.50 * s);
+    shape.lineTo(0.40 * s, -0.50 * s);
+    shape.lineTo(0.40 * s, 0.50 * s);
+    shape.lineTo(0.16 * s, 0.50 * s);
+    shape.lineTo(0.16 * s, 0.11 * s);
+    shape.lineTo(-0.16 * s, 0.11 * s);
+    shape.lineTo(-0.16 * s, 0.50 * s);
+    shape.lineTo(-0.40 * s, 0.50 * s);
+    shape.closePath();
+    return shape;
+  }
+
+  if (ch === 'O') {
+    shape.absellipse(0, 0, 0.42 * s, 0.50 * s, 0, Math.PI * 2, false, 0);
+    const hole = new THREE.Path();
+    hole.absellipse(0, 0, 0.20 * s, 0.29 * s, 0, Math.PI * 2, true, 0);
+    shape.holes.push(hole);
+    return shape;
+  }
+
+  if (ch === 'C') {
+    const aStart = (40 * Math.PI) / 180;
+    const aEnd = (320 * Math.PI) / 180;
+    const segs = 20;
+    for (let i = 0; i <= segs; i++) {
+      const a = aStart + (i / segs) * (aEnd - aStart);
+      const x = Math.cos(a) * 0.42 * s;
+      const y = Math.sin(a) * 0.50 * s;
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    }
+    for (let i = segs; i >= 0; i--) {
+      const a = aStart + (i / segs) * (aEnd - aStart);
+      shape.lineTo(Math.cos(a) * 0.20 * s, Math.sin(a) * 0.29 * s);
+    }
+    shape.closePath();
+    return shape;
+  }
+
+  if (ch === 'A') {
+    shape.moveTo(-0.44 * s, -0.50 * s);
+    shape.lineTo(-0.20 * s, -0.50 * s);
+    shape.lineTo(-0.12 * s, -0.22 * s);
+    shape.lineTo(0.12 * s, -0.22 * s);
+    shape.lineTo(0.20 * s, -0.50 * s);
+    shape.lineTo(0.44 * s, -0.50 * s);
+    shape.lineTo(0.14 * s, 0.50 * s);
+    shape.lineTo(-0.14 * s, 0.50 * s);
+    shape.closePath();
+
+    const hole = new THREE.Path();
+    hole.moveTo(0.0, 0.24 * s);
+    hole.lineTo(0.09 * s, -0.04 * s);
+    hole.lineTo(-0.09 * s, -0.04 * s);
+    hole.closePath();
+    shape.holes.push(hole);
+    return shape;
+  }
+
+  if (ch === 'W') {
+    shape.moveTo(-0.50 * s, 0.50 * s);
+    shape.lineTo(-0.32 * s, -0.50 * s);
+    shape.lineTo(-0.10 * s, -0.50 * s);
+    shape.lineTo(0.0, -0.04 * s);
+    shape.lineTo(0.10 * s, -0.50 * s);
+    shape.lineTo(0.32 * s, -0.50 * s);
+    shape.lineTo(0.50 * s, 0.50 * s);
+    shape.lineTo(0.29 * s, 0.50 * s);
+    shape.lineTo(0.19 * s, -0.14 * s);
+    shape.lineTo(0.08 * s, 0.50 * s);
+    shape.lineTo(-0.08 * s, 0.50 * s);
+    shape.lineTo(-0.19 * s, -0.14 * s);
+    shape.lineTo(-0.29 * s, 0.50 * s);
+    shape.closePath();
+    return shape;
+  }
+
+  if (ch === 'R') {
+    shape.moveTo(-0.38 * s, -0.50 * s);
+    shape.lineTo(-0.15 * s, -0.50 * s);
+    shape.lineTo(-0.15 * s, -0.08 * s);
+    shape.lineTo(-0.04 * s, -0.08 * s);
+    shape.lineTo(0.18 * s, -0.50 * s);
+    shape.lineTo(0.43 * s, -0.50 * s);
+    shape.lineTo(0.18 * s, -0.04 * s);
+    // Outer semicircular bowl (clockwise from bottom to top)
+    shape.absarc(0.08 * s, 0.21 * s, 0.29 * s, -Math.PI * 0.42, Math.PI * 0.5, false);
+    shape.lineTo(-0.38 * s, 0.50 * s);
+    shape.closePath();
+
+    const hole = new THREE.Path();
+    hole.moveTo(-0.15 * s, 0.31 * s);
+    hole.lineTo(0.06 * s, 0.31 * s);
+    hole.absarc(0.06 * s, 0.21 * s, 0.10 * s, Math.PI * 0.5, -Math.PI * 0.5, true);
+    hole.lineTo(-0.15 * s, 0.11 * s);
+    hole.closePath();
+    shape.holes.push(hole);
+    return shape;
+  }
+
+  // Fallback dot marker ('•')
+  shape.absarc(0, 0, 0.19 * s, 0, Math.PI * 2, false);
+  return shape;
+}
+
+export function createRicohWatch3DLetters({
+  radius = 1.26,
+  letterHeight = 0.38,
+  depth = 0.075,
+  standoffLen = 0.05,
+  letterMat,
+  standoffMat,
+}) {
+  const group = new THREE.Group();
+  const letters = ['•', 'R', 'I', 'C', 'O', 'H', '•', 'W', 'A', 'T', 'C', 'H'];
+  const extrudeOpts = {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.007,
+    bevelSegments: 2,
+    curveSegments: 12,
+  };
+
+  // Cache geometries for repeated glyphs ('•', 'C', 'H')
+  const geoCache = new Map();
+  const pinPositions = [];
+
+  for (let i = 0; i < 12; i++) {
+    const ch = letters[i];
+    const angle = (i / 12) * Math.PI * 2;
+    const lx = Math.sin(angle) * radius;
+    const ly = Math.cos(angle) * radius;
+
+    let geo = geoCache.get(ch);
+    if (!geo) {
+      const shape = buildSansGlyphShape(ch, letterHeight);
+      geo = new THREE.ExtrudeGeometry(shape, extrudeOpts);
+      geoCache.set(ch, geo);
+    }
+
+    const mesh = new THREE.Mesh(geo, letterMat);
+    mesh.position.set(lx, ly, standoffLen);
+    mesh.castShadow = true;
+    group.add(mesh);
+
+    if (ch === '•') {
+      pinPositions.push([lx, ly]);
+    } else {
+      pinPositions.push([lx, ly + letterHeight * 0.28]);
+      pinPositions.push([lx, ly - letterHeight * 0.28]);
+    }
+  }
+
+  // Instanced rear standoff pins anchoring each 3D letter to the ashlar stone wall
+  const pinGeo = new THREE.CylinderGeometry(0.012, 0.012, standoffLen + 0.015, 6);
+  pinGeo.rotateX(Math.PI / 2);
+  const pinInst = new THREE.InstancedMesh(pinGeo, standoffMat, pinPositions.length);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < pinPositions.length; i++) {
+    const [px, py] = pinPositions[i];
+    dummy.position.set(px, py, standoffLen * 0.5);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    pinInst.setMatrixAt(i, dummy.matrix);
+  }
+  pinInst.instanceMatrix.needsUpdate = true;
+  group.add(pinInst);
+
+  return group;
+}
