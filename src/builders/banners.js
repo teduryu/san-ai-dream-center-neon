@@ -25,7 +25,7 @@ export function buildGlassBanners() {
       map: tex,
       emissive: new THREE.Color(0xfff3dd),
       emissiveMap: tex,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.55,
       roughness: 0.55,
       side: THREE.DoubleSide,
     });

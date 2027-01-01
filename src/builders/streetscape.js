@@ -176,10 +176,10 @@ export function buildGinzaStreetscape(materials) {
     { x: CHUO_X0 - 0.14, z: 64.0, w: 0.28, d: 62 },
     { x: CHUO_X1 + 0.14, z: -22.5, w: 0.28, d: 75 },
     { x: CHUO_X1 + 0.14, z: 64.0, w: 0.28, d: 62 },
-    { x: -22.5, z: HARUMI_Z0 - 0.14, w: 75, d: 0.28 },
-    { x: 71.0, z: HARUMI_Z0 - 0.14, w: 58, d: 0.28 },
-    { x: -22.5, z: HARUMI_Z1 + 0.14, w: 75, d: 0.28 },
-    { x: 71.0, z: HARUMI_Z1 + 0.14, w: 58, d: 0.28 },
+    { x: -22.64, z: HARUMI_Z0 - 0.14, w: 74.72, d: 0.28 },
+    { x: 71.14, z: HARUMI_Z0 - 0.14, w: 57.72, d: 0.28 },
+    { x: -22.64, z: HARUMI_Z1 + 0.14, w: 74.72, d: 0.28 },
+    { x: 71.14, z: HARUMI_Z1 + 0.14, w: 57.72, d: 0.28 },
   ];
   for (const ce of curbEdges) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(ce.w, 0.15, ce.d), curbMat);
@@ -308,7 +308,7 @@ export function buildGinzaStreetscape(materials) {
   const subRoof = new THREE.Mesh(new THREE.BoxGeometry(4.75, 0.18, 2.75), materials.darkMetal);
   subRoof.position.set(0.15, 2.66, 0);
   const subSign = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.52, 2.10), subwaySignMat);
-  subSign.position.set(2.45, 2.55, 0);
+  subSign.position.set(2.585, 2.55, 0);
   subGroup.add(subWallL, subWallR, subBack, subPit, subRoof, subSign);
   root.add(subGroup);
 
@@ -319,9 +319,9 @@ export function buildGinzaStreetscape(materials) {
 
   // Dual-track Belgian-block granite tramway beds (敷石) & 1,372 mm gauge steel rails
   const chuoBed = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.018, 160), trackStoneMat);
-  chuoBed.position.set(CHUO_CX, -0.012, 18);
+  chuoBed.position.set(CHUO_CX, -0.010, 18);
   const harumiBed = new THREE.Mesh(new THREE.BoxGeometry(160, 0.018, 4.4), trackStoneMat);
-  harumiBed.position.set(20, -0.010, HARUMI_CZ); // +2mm offset avoids coplanar Z-fighting with chuoBed
+  harumiBed.position.set(20, -0.008, HARUMI_CZ); // +2mm offset avoids coplanar Z-fighting with chuoBed
   root.add(chuoBed, harumiBed);
 
   // 4 rails along Chuo-dori + 4 rails along Harumi-dori
@@ -383,15 +383,16 @@ export function buildGinzaStreetscape(materials) {
   const kBase = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.52, 0.95, 24), materials.rearStone);
   kBase.position.y = 0.475;
   kBase.castShadow = true;
+  const kGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xd6eef4,
+    emissive: new THREE.Color(0xffe8b8),
+    emissiveIntensity: 0.45,
+    roughness: 0.18,
+    metalness: 0.25,
+  });
   const kGlass = new THREE.Mesh(
     new THREE.CylinderGeometry(1.42, 1.42, 1.45, 24),
-    new THREE.MeshStandardMaterial({
-      color: 0xd6eef4,
-      emissive: new THREE.Color(0xffe8b8),
-      emissiveIntensity: 0.45,
-      roughness: 0.18,
-      metalness: 0.25,
-    })
+    kGlassMat
   );
   kGlass.position.y = 1.65;
   const kRoof = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 1.88, 0.26, 28), materials.stainless);
@@ -449,7 +450,7 @@ export function buildGinzaStreetscape(materials) {
   const wakoTower = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 11.5, 18), ctxStoneMat);
   wakoTower.position.set(11.5, 35.2, -9.5);
   const wakoDial = new THREE.Mesh(new THREE.CircleGeometry(1.75, 18), ctxWarmWinMat);
-  wakoDial.position.set(14.65, 35.8, -6.35);
+  wakoDial.position.set(14.71, 35.8, -6.29);
   wakoDial.rotation.y = Math.PI * 0.25;
   const wakoSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.28, 4.5, 8), materials.darkMetal);
   wakoSpire.position.set(11.5, 43.2, -9.5);
@@ -492,7 +493,8 @@ export function buildGinzaStreetscape(materials) {
   mPedestal.position.y = 28.6;
   const mGlobe = new THREE.Mesh(new THREE.SphereGeometry(6.0, 18, 14), morinagaGlowMat);
   mGlobe.position.y = 37.0;
-  const mRing = new THREE.Mesh(new THREE.TorusGeometry(6.35, 0.32, 8, 28), sigRedMat);
+  const morinagaRingMat = sigRedMat.clone();
+  const mRing = new THREE.Mesh(new THREE.TorusGeometry(6.35, 0.32, 8, 28), morinagaRingMat);
   mRing.rotation.x = Math.PI * 0.42;
   mRing.position.y = 37.0;
   morinaga.add(mBldg, mPedestal, mGlobe, mRing);
@@ -513,8 +515,10 @@ export function buildGinzaStreetscape(materials) {
       streetLampMat.emissiveIntensity = 0.08;
       subwaySignMat.emissiveIntensity = 0.15;
       kobanSignMat.emissiveIntensity = 0.10;
+      kGlassMat.emissiveIntensity = 0.05;
       ctxWarmWinMat.emissiveIntensity = 0.06;
       morinagaGlowMat.emissiveIntensity = 0.12;
+      morinagaRingMat.emissiveIntensity = 0.12;
     } else if (presetId === 'dusk') {
       sidewalkMat.color.setHex(0x6c6872);
       curbMat.color.setHex(0x7c7884);
@@ -523,8 +527,10 @@ export function buildGinzaStreetscape(materials) {
       streetLampMat.emissiveIntensity = 1.05;
       subwaySignMat.emissiveIntensity = 0.45;
       kobanSignMat.emissiveIntensity = 0.40;
+      kGlassMat.emissiveIntensity = 0.32;
       ctxWarmWinMat.emissiveIntensity = 0.55;
       morinagaGlowMat.emissiveIntensity = 0.95;
+      morinagaRingMat.emissiveIntensity = 0.95;
     } else {
       sidewalkMat.color.setHex(0x3f434c);
       curbMat.color.setHex(0x5c6068);
@@ -533,8 +539,10 @@ export function buildGinzaStreetscape(materials) {
       streetLampMat.emissiveIntensity = 1.45;
       subwaySignMat.emissiveIntensity = 0.55;
       kobanSignMat.emissiveIntensity = 0.50;
+      kGlassMat.emissiveIntensity = 0.45;
       ctxWarmWinMat.emissiveIntensity = 0.72;
       morinagaGlowMat.emissiveIntensity = 1.35;
+      morinagaRingMat.emissiveIntensity = 1.25;
     }
   }
 
