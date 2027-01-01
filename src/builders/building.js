@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { DIM } from '../constants.js';
 import { createRicohWatch3DLetters } from '../core/geometry.js';
-import { createTenantSignTexture, createCornerstonePlaqueTexture } from '../core/materials.js';
+import {
+  createTenantSignTexture,
+  createCornerstonePlaqueTexture,
+  createKoiKorinPlaqueTexture,
+  createCompanyFlagTexture,
+} from '../core/materials.js';
 
 function createVintageCarSilhouette(bodyColorHex, materials) {
   const car = new THREE.Group();
@@ -82,43 +87,151 @@ function createCurvedInnerStair(floorHeight, startAngle, materials) {
 }
 
 /**
- * Masayuki Nagare's crouching dark-granite cat sculptures ("ごろべえ" & "のんき"),
- * matched to the close-up photographs in the 60th-anniversary book (7.pdf).
+ * High-detail Masayuki Nagare crouching Norwegian dark-granite cat sculptures
+ * ("ごろべえ" right / "のんき" left) with chiseled block mass, facial carving,
+ * curled tail, and heart-motif collar medallion (F-23).
  */
-function createKoiKorinSculpture(materials) {
+function createKoiKorinSculpture(materials, tailSide = 1) {
   const cat = new THREE.Group();
 
-  // Compact crouching loaf-shaped dark-granite torso (~0.82 m long x 0.42 m tall)
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), materials.graniteSculpture);
-  body.scale.set(0.88, 0.80, 1.55);
-  body.position.set(0, 0.20, -0.04);
+  // Polished dark-obsidian accent material for carved eyes/nose & heart medallion
+  const polishedGraniteMat = new THREE.MeshStandardMaterial({
+    color: 0x1d1d21,
+    roughness: 0.16,
+    metalness: 0.24,
+  });
+
+  // 1. Sculpted loaf-shaped crouching granite torso with flat-seated base & subtle chiseled ridge
+  const bodyGeo = new THREE.SphereGeometry(0.27, 24, 18);
+  const bPos = bodyGeo.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    let x = bPos.getX(i) * 0.90;
+    let y = bPos.getY(i) * 0.84;
+    let z = bPos.getZ(i) * 1.56;
+    // Flatten underside cleanly onto the granite plinth
+    if (y < -0.17) y = -0.17 + (y + 0.17) * 0.18;
+    // Subtle organic chiseled faceting
+    const facet = Math.sin(x * 26 + z * 19) * Math.cos(y * 24) * 0.005;
+    bPos.setXYZ(i, x + facet, y + facet * 0.6, z);
+  }
+  bodyGeo.computeVertexNormals();
+  const body = new THREE.Mesh(bodyGeo, materials.graniteSculpture);
+  body.position.set(0, 0.19, -0.05);
+  body.castShadow = true;
   cat.add(body);
 
-  // Broad sculpted rounded cat head facing forward (+Z)
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.20, 14, 12), materials.graniteSculpture);
-  head.scale.set(1.06, 0.96, 0.92);
-  head.position.set(0, 0.30, 0.30);
-  cat.add(head);
+  // Sculpted rear haunches flanking the torso
+  const haunchGeo = new THREE.SphereGeometry(0.16, 16, 12);
+  for (const sx of [-1, 1]) {
+    const haunch = new THREE.Mesh(haunchGeo, materials.graniteSculpture);
+    haunch.scale.set(0.75, 0.85, 1.25);
+    haunch.position.set(sx * 0.15, 0.15, -0.22);
+    cat.add(haunch);
+  }
 
-  // Short sturdy chiseled triangular ears
-  const earGeo = new THREE.ConeGeometry(0.065, 0.13, 5);
-  const earL = new THREE.Mesh(earGeo, materials.graniteSculpture);
-  earL.position.set(-0.11, 0.47, 0.30);
-  earL.rotation.z = 0.24;
-  const earR = new THREE.Mesh(earGeo, materials.graniteSculpture);
-  earR.position.set(0.11, 0.47, 0.30);
-  earR.rotation.z = -0.24;
-  cat.add(earL, earR);
+  // 2. Expressive chiseled cat head group (slight tilt difference between ごろべえ & のんき)
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.31, 0.28);
+  headGroup.rotation.z = tailSide * 0.05;
+  headGroup.rotation.y = -tailSide * 0.06;
 
-  // Subtle tucked paws & rear haunch
-  const pawGeo = new THREE.SphereGeometry(0.09, 10, 8);
-  const pawL = new THREE.Mesh(pawGeo, materials.graniteSculpture);
-  pawL.scale.set(0.9, 0.55, 1.2);
-  pawL.position.set(-0.11, 0.06, 0.38);
-  const pawR = new THREE.Mesh(pawGeo, materials.graniteSculpture);
-  pawR.scale.set(0.9, 0.55, 1.2);
-  pawR.position.set(0.11, 0.06, 0.38);
-  cat.add(pawL, pawR);
+  const headGeo = new THREE.SphereGeometry(0.20, 22, 16);
+  const hPos = headGeo.attributes.position;
+  for (let i = 0; i < hPos.count; i++) {
+    const x = hPos.getX(i) * 1.08;
+    const y = hPos.getY(i) * 0.94;
+    const z = hPos.getZ(i) * 0.95;
+    hPos.setXYZ(i, x, y, z);
+  }
+  headGeo.computeVertexNormals();
+  const head = new THREE.Mesh(headGeo, materials.graniteSculpture);
+  head.castShadow = true;
+  headGroup.add(head);
+
+  // Sculpted cheeks, nose bridge, nose tip, and peaceful carved eye slits
+  for (const sx of [-1, 1]) {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), materials.graniteSculpture);
+    cheek.scale.set(1.05, 0.78, 0.75);
+    cheek.position.set(sx * 0.072, -0.045, 0.155);
+    headGroup.add(cheek);
+
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.016, 0.020), polishedGraniteMat);
+    eye.position.set(sx * 0.078, 0.032, 0.174);
+    eye.rotation.z = sx * 0.14;
+    headGroup.add(eye);
+  }
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.032, 4), polishedGraniteMat);
+  nose.rotation.x = Math.PI * 0.55;
+  nose.position.set(0, -0.015, 0.194);
+  headGroup.add(nose);
+
+  // Sturdy chiseled triangular ears with darker inner ear facets
+  const earGeo = new THREE.ConeGeometry(0.068, 0.14, 5);
+  const innerEarGeo = new THREE.ConeGeometry(0.038, 0.095, 4);
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(earGeo, materials.graniteSculpture);
+    ear.position.set(sx * 0.115, 0.175, -0.005);
+    ear.rotation.z = -sx * 0.25;
+    const innerEar = new THREE.Mesh(innerEarGeo, polishedGraniteMat);
+    innerEar.position.set(sx * 0.112, 0.165, 0.024);
+    innerEar.rotation.z = -sx * 0.25;
+    headGroup.add(ear, innerEar);
+  }
+  cat.add(headGroup);
+
+  // 3. Carved Collar Band & Heart-Motif Medallion (首輪ハート模様)
+  const collarRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.168, 0.018, 8, 24),
+    materials.koiKorinBronze
+  );
+  collarRing.position.set(0, 0.22, 0.20);
+  collarRing.rotation.x = Math.PI * 0.36;
+  cat.add(collarRing);
+
+  const heartShape = new THREE.Shape();
+  const hs = 0.038;
+  heartShape.moveTo(0, -0.95 * hs);
+  heartShape.bezierCurveTo(-1.15 * hs, -0.15 * hs, -1.25 * hs, 0.95 * hs, -0.45 * hs, 0.95 * hs);
+  heartShape.bezierCurveTo(-0.12 * hs, 0.95 * hs, 0, 0.58 * hs, 0, 0.42 * hs);
+  heartShape.bezierCurveTo(0, 0.58 * hs, 0.12 * hs, 0.95 * hs, 0.45 * hs, 0.95 * hs);
+  heartShape.bezierCurveTo(1.25 * hs, 0.95 * hs, 1.15 * hs, -0.15 * hs, 0, -0.95 * hs);
+  const heartGeo = new THREE.ExtrudeGeometry(heartShape, {
+    depth: 0.016,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+  });
+  const heartMesh = new THREE.Mesh(heartGeo, materials.koiKorinBronze);
+  heartMesh.position.set(0, 0.145, 0.365);
+  heartMesh.rotation.x = -0.18;
+  cat.add(heartMesh);
+
+  // 4. Sculpted Curled Granite Tail wrapping around rear haunch along the flank
+  const tailPts = [
+    new THREE.Vector3(0, 0.12, -0.43),
+    new THREE.Vector3(tailSide * 0.16, 0.10, -0.44),
+    new THREE.Vector3(tailSide * 0.26, 0.08, -0.28),
+    new THREE.Vector3(tailSide * 0.25, 0.07, -0.04),
+    new THREE.Vector3(tailSide * 0.22, 0.065, 0.18),
+  ];
+  const tailCurve = new THREE.CatmullRomCurve3(tailPts);
+  const tailMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(tailCurve, 20, 0.052, 10, false),
+    materials.graniteSculpture
+  );
+  const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), materials.graniteSculpture);
+  tailTip.position.copy(tailPts[tailPts.length - 1]);
+  cat.add(tailMesh, tailTip);
+
+  // 5. Tucked Front Paws
+  const pawGeo = new THREE.SphereGeometry(0.088, 12, 10);
+  for (const sx of [-1, 1]) {
+    const paw = new THREE.Mesh(pawGeo, materials.graniteSculpture);
+    paw.scale.set(0.92, 0.54, 1.26);
+    paw.position.set(sx * 0.11, 0.052, 0.38);
+    cat.add(paw);
+  }
 
   return cat;
 }
@@ -148,6 +261,7 @@ export function buildMainBuilding(materials) {
 
   const floorCeilings = [];
   const interiorLights = [];
+  const animatedFlags = [];
 
   // 1. Center structural core shaft (r = 2.2 m, B1 to Roof)
   const coreGeo = new THREE.CylinderGeometry(
@@ -968,25 +1082,88 @@ export function buildMainBuilding(materials) {
     canopy.castShadow = true;
     wg.add(canopy);
 
-    // Outer vertical stainless flagpole rising from outer top tip of the 4F wing wall (image_6ac159.png)
-    const poleH = 3.8;
+    // F-24: Outer vertical stainless flagpole with finial, pulley truck, halyard rope, cleat, & toggleable company flag
+    const poleH = 4.05;
+    const poleX = dir * (wingLen - 0.32);
+    const poleZ = -wingThk * 0.5;
     const flagpole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.028, 0.048, poleH, 8),
+      new THREE.CylinderGeometry(0.026, 0.048, poleH, 10),
       materials.stainless
     );
-    flagpole.position.set(dir * (wingLen - 0.32), wingH + poleH / 2, -wingThk * 0.5);
-    wg.add(flagpole);
+    flagpole.position.set(poleX, wingH + poleH / 2, poleZ);
 
-    // Low light-gray granite pedestal + crouching dark-granite Koi-korin cat ("ごろべえ" right / "のんき" left)
-    // Matched to close-up photos in 7.pdf!
+    const poleBaseFlange = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.115, 0.14, 12),
+      materials.koiKorinBronze
+    );
+    poleBaseFlange.position.set(poleX, wingH + 0.20, poleZ);
+
+    const finialMat = new THREE.MeshStandardMaterial({
+      color: 0xd9b35a,
+      metalness: 0.88,
+      roughness: 0.22,
+    });
+    const finialBall = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), finialMat);
+    finialBall.position.set(poleX, wingH + poleH + 0.09, poleZ);
+    const pulleyTruck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.07, 10), materials.stainless);
+    pulleyTruck.position.set(poleX, wingH + poleH - 0.03, poleZ);
+
+    // Dual halyard ropes (ロープ) & stainless tie-off cleat
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xe6e2d6, roughness: 0.85, metalness: 0.05 });
+    const ropeLen = poleH - 1.05;
+    const ropeGeo = new THREE.CylinderGeometry(0.006, 0.006, ropeLen, 5);
+    const ropeA = new THREE.Mesh(ropeGeo, ropeMat);
+    ropeA.position.set(poleX + dir * 0.052, wingH + 1.02 + ropeLen * 0.5, poleZ);
+    const ropeB = new THREE.Mesh(ropeGeo, ropeMat);
+    ropeB.position.set(poleX + dir * 0.072, wingH + 1.02 + ropeLen * 0.5, poleZ);
+    const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.04), materials.stainless);
+    cleat.position.set(poleX + dir * 0.055, wingH + 1.05, poleZ);
+
+    // Toggleable animated company flag (San-ai on right wing, Mitsubishi Electric on left wing)
+    const flagW = 1.56;
+    const flagH = 1.02;
+    const flagGeo = new THREE.PlaneGeometry(flagW, flagH, 16, 8);
+    // Anchor hoist edge at x = 0 so flag extends cleanly outward in +dir X
+    flagGeo.translate(dir * (flagW * 0.5), 0, 0);
+    const flagTex = createCompanyFlagTexture(dir > 0 ? 'sanai' : 'mitsubishi');
+    const flagMat = new THREE.MeshStandardMaterial({
+      map: flagTex,
+      roughness: 0.72,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    });
+    const flagMesh = new THREE.Mesh(flagGeo, flagMat);
+    flagMesh.position.set(poleX + dir * 0.065, wingH + poleH - 0.68, poleZ);
+    flagMesh.castShadow = true;
+    animatedFlags.push({ mesh: flagMesh, dir, flagW });
+
+    wg.add(flagpole, poleBaseFlange, finialBall, pulleyTruck, ropeA, ropeB, cleat, flagMesh);
+
+    // F-23: Granite pedestal + engraved bronze plaque + high-detail Koi-korin cat ("ごろべえ" right / "のんき" left)
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.38, 1.15), materials.rearStone);
     plinth.position.set(dir * 2.15, 0.19, 0.85);
-    const nameplate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.03), materials.koiKorinBronze);
-    nameplate.position.set(dir * 2.15, 0.24, 1.43);
-    const cat = createKoiKorinSculpture(materials);
-    cat.position.set(dir * 2.15, 0.38, 0.85);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    const plinthCap = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.05, 1.21), materials.podiumStone);
+    plinthCap.position.set(dir * 2.15, 0.385, 0.85);
+
+    const catTitle = dir > 0 ? 'ごろべえ' : 'のんき';
+    const catRoman = dir > 0 ? 'GOROBEE' : 'NONKI';
+    const plaqueTex = createKoiKorinPlaqueTexture(catTitle, catRoman);
+    const plaqueMat = new THREE.MeshStandardMaterial({
+      map: plaqueTex,
+      metalness: 0.58,
+      roughness: 0.34,
+    });
+    const nameplate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.15, 0.03), materials.koiKorinBronze);
+    nameplate.position.set(dir * 2.15, 0.22, 1.43);
+    const nameplateFace = new THREE.Mesh(new THREE.PlaneGeometry(0.43, 0.13), plaqueMat);
+    nameplateFace.position.set(dir * 2.15, 0.22, 1.448);
+
+    const cat = createKoiKorinSculpture(materials, dir);
+    cat.position.set(dir * 2.15, 0.41, 0.85);
     cat.rotation.y = -dir * 0.22;
-    wg.add(plinth, nameplate, cat);
+    wg.add(plinth, plinthCap, nameplate, nameplateFace, cat);
 
     return wg;
   }
@@ -1588,6 +1765,12 @@ export function buildMainBuilding(materials) {
     }
   }
 
+  function setFlagsVisible(visible) {
+    for (const f of animatedFlags) {
+      f.mesh.visible = Boolean(visible);
+    }
+  }
+
   function updateClock(timeSec) {
     // Synchronized motion for both the Sky Clock and Rear-Right Ricoh Watch Clock (starting 0:05)
     const minAngle = -(Math.PI / 6 + timeSec * 0.02);
@@ -1596,12 +1779,30 @@ export function buildMainBuilding(materials) {
     hourPivot.rotation.z = hrAngle;
     rwMinPivot.rotation.z = minAngle;
     rwHourPivot.rotation.z = hrAngle;
+
+    // Gentle wind ripple on 4F wing-wall company flags (F-24)
+    for (let idx = 0; idx < animatedFlags.length; idx++) {
+      const f = animatedFlags[idx];
+      if (!f.mesh.visible) continue;
+      const pos = f.mesh.geometry.attributes.position;
+      const phaseOffset = idx * 1.4;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const dist = Math.abs(x) / f.flagW; // 0 at hoist, 1 at fly edge
+        const wave = Math.sin(dist * 5.2 - timeSec * 3.1 + phaseOffset) * 0.095 * dist
+                   + Math.cos(dist * 3.0 + y * 2.2 - timeSec * 2.1 + phaseOffset) * 0.032 * dist;
+        pos.setZ(i, wave);
+      }
+      pos.needsUpdate = true;
+    }
   }
 
   return {
     group: root,
     setFloorBrightness,
     setAllFloorsBrightness,
+    setFlagsVisible,
     updateClock,
   };
 }
