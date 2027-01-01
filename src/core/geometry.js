@@ -143,7 +143,7 @@ export function createCurvedThreeDiamondGroup({
     group.add(shellMesh);
 
     // 3. Crisp Metallic Perimeter Bezel Tube around the front lip
-    const bezelPts = perimeterUV.map(([u, v]) => {
+    const bezelPts = perimeterUV.slice(0, -1).map(([u, v]) => {
       const [lx, ly] = rhombusXY(u, v, 0.012);
       const [wx, wy, wz] = projectToCylinder(lx, ly, depth + 0.025, baseAngle, baseRadius, centerY);
       return new THREE.Vector3(wx, wy, wz);

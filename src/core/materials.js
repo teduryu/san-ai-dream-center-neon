@@ -60,7 +60,7 @@ export function createMaterials() {
     clearcoat: 0.65,
     clearcoatRoughness: 0.14,
     transparent: true,
-    opacity: 0.30,
+    opacity: 0.62,
     envMapIntensity: 0.95,
     side: THREE.DoubleSide,
     depthWrite: false,
@@ -323,7 +323,8 @@ function attachCurvedGlassFresnel(mat, baseOpacity, grazingOpacity, rimStrength)
       vec3 fViewDir = normalize(vViewPosition);
       float fNdotV = abs(dot(normalize(normal), fViewDir));
       float fSchlick = pow(1.0 - clamp(fNdotV, 0.0, 1.0), 3.6);
-      diffuseColor.a = clamp(mix(${baseOpacity.toFixed(3)}, ${grazingOpacity.toFixed(3)}, fSchlick), 0.14, 0.72);
+      float fTargetAlpha = max(diffuseColor.a, ${grazingOpacity.toFixed(3)});
+      diffuseColor.a = clamp(mix(diffuseColor.a, fTargetAlpha, fSchlick), 0.08, 0.82);
       outgoingLight += vec3(0.72, 0.84, 0.98) * (fSchlick * ${rimStrength.toFixed(3)});
       #include <opaque_fragment>
       `

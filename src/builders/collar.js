@@ -78,17 +78,21 @@ export function buildCollarAndBelt(materials) {
   // 2. Illuminated Advertisement Belt with 3D Raised Channel Letters (33.2 m - 35.1 m, F-12)
   const beltH = DIM.BELT_TOP - DIM.BELT_BOTTOM;
   const beltCenterY = DIM.BELT_BOTTOM + beltH / 2;
-  const beltTexSets = {
-    english1963: createBeltChannelTextures('english1963'),
-    hiragana1963: createBeltChannelTextures('hiragana1963'),
-    kanji1965: createBeltChannelTextures('kanji1965'),
-    neocolor1968: createBeltChannelTextures('neocolor1968'),
-  };
+  const validBeltPresets = new Set(['english1963', 'hiragana1963', 'kanji1965', 'neocolor1968']);
+  const beltTexCache = Object.create(null);
+  function getBeltTexSet(presetId) {
+    const key = validBeltPresets.has(presetId) ? presetId : 'english1963';
+    if (!beltTexCache[key]) {
+      beltTexCache[key] = createBeltChannelTextures(key);
+    }
+    return beltTexCache[key];
+  }
+  const initialBeltSet = getBeltTexSet('english1963');
 
   const beltMat = new THREE.MeshStandardMaterial({
-    map: beltTexSets.english1963.bgTex,
+    map: initialBeltSet.bgTex,
     emissive: new THREE.Color(0xfff6e8),
-    emissiveMap: beltTexSets.english1963.bgTex,
+    emissiveMap: initialBeltSet.bgTex,
     emissiveIntensity: 0.68,
     roughness: 0.34,
     metalness: 0.08,
@@ -123,7 +127,7 @@ export function buildCollarAndBelt(materials) {
 
   // 3D Raised Channel Letter Layers: 4 extruded metallic return shells + crisp front plate (~7.6 cm projection)
   const channelSideMat = new THREE.MeshStandardMaterial({
-    map: beltTexSets.english1963.sideTex,
+    map: initialBeltSet.sideTex,
     alphaTest: 0.45,
     roughness: 0.38,
     metalness: 0.62,
@@ -140,7 +144,7 @@ export function buildCollarAndBelt(materials) {
   }
 
   const channelFrontMat = new THREE.MeshStandardMaterial({
-    map: beltTexSets.english1963.frontTex,
+    map: initialBeltSet.frontTex,
     alphaTest: 0.45,
     roughness: 0.24,
     metalness: 0.25,
@@ -166,7 +170,7 @@ export function buildCollarAndBelt(materials) {
   root.add(trimBot, trimTop);
 
   function setBeltPreset(presetId) {
-    const set = beltTexSets[presetId] || beltTexSets.english1963;
+    const set = getBeltTexSet(presetId);
     beltMat.map = set.bgTex;
     beltMat.emissiveMap = set.bgTex;
     beltMat.needsUpdate = true;
@@ -185,9 +189,20 @@ export function buildCollarAndBelt(materials) {
     channelFrontMat.emissiveIntensity = neonOn ? 0.10 * intensityScale : 0.02;
   }
 
+  function dispose() {
+    for (const key of Object.keys(beltTexCache)) {
+      const set = beltTexCache[key];
+      set.bgTex.dispose();
+      set.sideTex.dispose();
+      set.frontTex.dispose();
+      delete beltTexCache[key];
+    }
+  }
+
   return {
     group: root,
     setBeltPreset,
     setLighting,
+    dispose,
   };
 }

@@ -255,17 +255,18 @@ export function createRendererBundle(canvas) {
   // and applies ACESFilmicToneMapping + sRGB output conversion in OutputPass.
   const initW = window.innerWidth;
   const initH = window.innerHeight;
+  const initDpr = Math.min(window.devicePixelRatio || 1, 2);
   const hdrTarget = new THREE.WebGLRenderTarget(initW, initH, {
     type: THREE.HalfFloatType,
     samples: 4,
   });
   const composer = new EffectComposer(renderer, hdrTarget);
-  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  composer.setPixelRatio(initDpr);
   composer.setSize(initW, initH);
 
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(initW, initH),
+    new THREE.Vector2(Math.floor(initW * initDpr), Math.floor(initH * initDpr)),
     TIME_PRESETS.night.bloomStrength,
     TIME_PRESETS.night.bloomRadius,
     TIME_PRESETS.night.bloomThreshold
@@ -284,6 +285,7 @@ export function createRendererBundle(canvas) {
     scene.environment = envMaps[presetId] || envMaps.night;
 
     ambientLight.color.setHex(p.ambientColor);
+    ambientLight.groundColor.setHex(p.groundColor ?? 0x10131a);
     ambientLight.intensity = p.ambientIntensity;
     sunLight.color.setHex(p.sunColor);
     sunLight.intensity = p.sunIntensity;
@@ -318,12 +320,14 @@ export function createRendererBundle(canvas) {
   function resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(dpr);
     renderer.setSize(w, h);
-    composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    composer.setPixelRatio(dpr);
     composer.setSize(w, h);
-    bloomPass.resolution.set(w, h);
+    bloomPass.resolution.set(Math.floor(w * dpr), Math.floor(h * dpr));
   }
 
   function render() {

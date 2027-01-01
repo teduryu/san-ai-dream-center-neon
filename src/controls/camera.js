@@ -25,6 +25,10 @@ export function createCameraController(camera, domElement) {
     desiredTarget.set(...p.target);
     const v = new THREE.Vector3(...p.pos).sub(desiredTarget);
     desiredSpherical.setFromVector3(v);
+    // Shortest-path theta wrap to avoid multi-turn unwinding after auto-rotate or orbit drags
+    const twoPi = Math.PI * 2;
+    const delta = (((desiredSpherical.theta - spherical.theta + Math.PI) % twoPi) + twoPi) % twoPi - Math.PI;
+    desiredSpherical.theta = spherical.theta + delta;
   }
 
   function setAutoRotate(enabled) {
@@ -64,14 +68,18 @@ export function createCameraController(camera, domElement) {
       camera.matrix.extractBasis(right, up, new THREE.Vector3());
       desiredTarget.addScaledVector(right, -dx * panScale);
       desiredTarget.addScaledVector(up, dy * panScale);
+      desiredTarget.x = Math.max(-45, Math.min(45, desiredTarget.x));
       desiredTarget.y = Math.max(2, Math.min(50, desiredTarget.y));
+      desiredTarget.z = Math.max(-45, Math.min(45, desiredTarget.z));
     }
   });
 
-  domElement.addEventListener('pointerup', (e) => {
+  const endPointerDrag = (e) => {
     if (e.pointerType === 'touch') return;
     isDragging = false;
-  });
+  };
+  domElement.addEventListener('pointerup', endPointerDrag);
+  domElement.addEventListener('pointercancel', endPointerDrag);
 
   domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -79,7 +87,8 @@ export function createCameraController(camera, domElement) {
     'wheel',
     (e) => {
       e.preventDefault();
-      desiredSpherical.radius *= 1 + e.deltaY * 0.0011;
+      const clampedStep = Math.max(-1.2, Math.min(1.2, e.deltaY * 0.0011));
+      desiredSpherical.radius *= Math.exp(clampedStep);
       clampSpherical();
     },
     { passive: false }
@@ -130,10 +139,12 @@ export function createCameraController(camera, domElement) {
     { passive: true }
   );
 
-  domElement.addEventListener('touchend', () => {
+  const endTouch = () => {
     isDragging = false;
     prevPinchDist = 0;
-  });
+  };
+  domElement.addEventListener('touchend', endTouch);
+  domElement.addEventListener('touchcancel', endTouch);
 
   function update(dt) {
     if (autoRotate && !isDragging) {
