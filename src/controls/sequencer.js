@@ -40,9 +40,14 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     if (audioCtx && audioCtx.state === 'running') {
       if (masterGain) {
         masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
-        masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.02);
+        masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.015);
       }
-      audioCtx.suspend().catch(() => {});
+      const ctxRef = audioCtx;
+      setTimeout(() => {
+        if (!audioEnabled && ctxRef.state === 'running') {
+          ctxRef.suspend().catch(() => {});
+        }
+      }, 50);
     }
     if (onAudioStateChange) onAudioStateChange(false);
   }

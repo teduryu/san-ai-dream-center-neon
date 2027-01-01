@@ -143,7 +143,7 @@ export function buildNeonTower(materials) {
   // 3c. F-10: High-Voltage Neon Transformer Boxes & Electrical Conduits behind reflector bays
   const xfCols = 12;
   const xfRows = 6;
-  const xfGeo = new THREE.BoxGeometry(0.34, 0.26, 0.22);
+  const xfGeo = new THREE.BoxGeometry(0.34, 0.26, 0.08);
   const xfInst = new THREE.InstancedMesh(xfGeo, materials.darkMetal, xfCols * xfRows);
   const conduitVGeo = new THREE.CylinderGeometry(0.028, 0.028, drumH, 6);
   const conduitVInst = new THREE.InstancedMesh(conduitVGeo, materials.spandrelMat, xfCols);
@@ -161,8 +161,8 @@ export function buildNeonTower(materials) {
 
     for (let j = 0; j < xfRows; j++) {
       const y = DIM.TOWER_BOTTOM + (j * 2 + 1.0) * rowH;
-      // Centered 0.15 m inside inner drum wall so 0.22 m-deep HV transformer clears reflector backing by 4 cm
-      dummy.position.set(sA * (DIM.TOWER_INNER_RADIUS - 0.15), y, cA * (DIM.TOWER_INNER_RADIUS - 0.15));
+      // Centered at r = 6.975 m (depth 0.08 m => [6.935, 7.015] m), clearing coreDrum (6.92 m) and reflector (7.03 m) by 1.5 cm each
+      dummy.position.set(sA * (DIM.TOWER_INNER_RADIUS - 0.085), y, cA * (DIM.TOWER_INNER_RADIUS - 0.085));
       dummy.rotation.set(0, a, 0);
       dummy.updateMatrix();
       xfInst.setMatrixAt(xfIdx++, dummy.matrix);
@@ -509,7 +509,7 @@ export function buildNeonTower(materials) {
     cableR.scale.set(1, cableLen, 1);
     cableR.position.set(gW / 2 - 0.04, cableMidY, 0);
   }
-  setGondolaHeight(29.8); // Default parked near 9F eaves
+  setGondolaHeight(30.8); // Default parked flush near 9F eaves (31.0 m)
 
   // Central lightning rod / antenna mast
   const mastH = DIM.ANTENNA_TOP - DIM.TOWER_CROWN_TOP;

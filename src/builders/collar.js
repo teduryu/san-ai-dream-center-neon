@@ -190,6 +190,11 @@ export function buildCollarAndBelt(materials) {
   }
 
   function dispose() {
+    beltMat.map = null;
+    beltMat.emissiveMap = null;
+    channelSideMat.map = null;
+    channelFrontMat.map = null;
+    channelFrontMat.emissiveMap = null;
     for (const key of Object.keys(beltTexCache)) {
       const set = beltTexCache[key];
       set.bgTex.dispose();
