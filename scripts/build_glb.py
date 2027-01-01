@@ -92,14 +92,19 @@ def make_luminous_ceiling_png() -> bytes:
         (240, 224, 188, 255),
     ]
     rings = [80, 128, 176, 224, 252]
-    for r_idx in range(len(rings) - 1):
-        r0, r1 = rings[r_idx], rings[r_idx + 1]
+    # Draw concentric bands from outer to inner so outer pieslices do not overwrite inner rings
+    for r_idx in range(len(rings) - 2, -1, -1):
+        r1 = rings[r_idx + 1]
         for s in range(24):
             a0 = (s / 24.0) * 360.0
             a1 = ((s + 1) / 24.0) * 360.0
             col = tints[(s * 7 + r_idx * 3) % len(tints)]
             draw.pieslice([cx - r1, cy - r1, cx + r1, cy + r1], a0, a1, fill=col)
-        draw.ellipse([cx - r0, cy - r0, cx + r0, cy + r0], outline=(136, 122, 98, 255), width=3)
+    # Clear inner core circle and draw all concentric louver outlines on top
+    r_core = rings[0]
+    draw.ellipse([cx - r_core, cy - r_core, cx + r_core, cy + r_core], fill=(42, 46, 52, 255))
+    for r_ring in rings:
+        draw.ellipse([cx - r_ring, cy - r_ring, cx + r_ring, cy + r_ring], outline=(136, 122, 98, 255), width=3)
     for s in range(24):
         ang = (s / 24.0) * math.pi * 2.0
         draw.line(
@@ -308,7 +313,7 @@ class GlbBuilder:
             uvs.append((0.5 + sa * 0.5, 0.5 + ca * 0.5))
         for i in range(segs):
             b = i * 2
-            idx.extend([b, b + 1, b + 3, b, b + 3, b + 2])
+            idx.extend([b, b + 3, b + 1, b, b + 2, b + 3])
         self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_torus(self, mat_idx, y, major_r, tube_r, major_segs=48, tube_segs=8):
@@ -325,6 +330,40 @@ class GlbBuilder:
                 pos.append((su * r, y + tube_r * sv, cu * r))
                 nrm.append((su * cv, sv, cu * cv))
                 uvs.append((fu, fv))
+        stride = tube_segs + 1
+        for i in range(major_segs):
+            for j in range(tube_segs):
+                a = i * stride + j
+                b = (i + 1) * stride + j
+                idx.extend([a, b, b + 1, a, b + 1, a + 1])
+        self.add_mesh(mat_idx, pos, nrm, idx, uvs)
+
+    def add_vertical_torus(self, mat_idx, center, major_r, tube_r, rot_y=0.0, major_segs=36, tube_segs=8):
+        """Upright torus lying in local XY plane (facing +Z), rotated by rot_y around Y."""
+        cx, cy_pos, cz = center
+        cr, sr = math.cos(rot_y), math.sin(rot_y)
+        pos, nrm, uvs, idx = [], [], [], []
+        for i in range(major_segs + 1):
+            u = (i / major_segs) * math.pi * 2.0
+            cu, su = math.cos(u), math.sin(u)
+            for j in range(tube_segs + 1):
+                v = (j / tube_segs) * math.pi * 2.0
+                cv, sv = math.cos(v), math.sin(v)
+                lx = (major_r + tube_r * cv) * cu
+                ly = (major_r + tube_r * cv) * su
+                lz = tube_r * sv
+                nx = cv * cu
+                ny = cv * su
+                nz = sv
+                wx = cx + lx * cr + lz * sr
+                wy = cy_pos + ly
+                wz = cz - lx * sr + lz * cr
+                wnx = nx * cr + nz * sr
+                wny = ny
+                wnz = -nx * sr + nz * cr
+                pos.append((wx, wy, wz))
+                nrm.append((wnx, wny, wnz))
+                uvs.append((i / major_segs, j / tube_segs))
         stride = tube_segs + 1
         for i in range(major_segs):
             for j in range(tube_segs):
@@ -458,7 +497,7 @@ class GlbBuilder:
                 pos.append(xf(lx, ly, lz))
                 nrm.append(wn)
                 uvs.append((0.0, 0.0))
-            idx.extend([b, b + 1, b + 2, b, b + 2, b + 3])
+            idx.extend([b, b + 2, b + 1, b, b + 3, b + 2])
         self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_curved_three_diamond(self, mat_idx, angle_y, radius, center_y,
@@ -859,11 +898,29 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
         b.add_box(m_granite_cat, w_pt(d * 2.15, 0.58, 0.82), (0.46, 0.38, 0.78), rot_y=ry - d * 0.22)
         b.add_cylinder(m_granite_cat, w_pt(d * 2.15, 0.72, 1.12), 0.19, 0.34, segs=12)
 
-    # 3F-4F Sky Clock perched upright on right canopy with hands & hub (F-33)
+    # 3F-4F Sky Clock perched upright on right canopy with pedestal, 12 ticks, hub & hands (F-33)
     clx, clz = 1.85, 0.62
-    cx_sc = ax0 + clx * math.cos(wing_ang) + clz * math.sin(wing_ang)
-    cz_sc = az0 - clx * math.sin(wing_ang) + clz * math.cos(wing_ang)
-    b.add_cylinder(m_stainless, (cx_sc, 12.18, cz_sc), 0.96, 0.12, segs=24, open_ended=True)
+    cw_c, sw_c = math.cos(wing_ang), math.sin(wing_ang)
+    cx_sc = ax0 + clx * cw_c + clz * sw_c
+    cz_sc = az0 - clx * sw_c + clz * cw_c
+    # Pedestal seated on right triangular canopy top (y = 11.30 m)
+    b.add_box(m_stainless, (cx_sc, 11.36, cz_sc), (0.48, 0.12, 0.28), rot_y=wing_ang)
+    # Upright stainless bezel torus (r = 0.96 m, tube = 0.072 m) facing wing_ang
+    b.add_vertical_torus(m_stainless, (cx_sc, 12.18, cz_sc), 0.96, 0.072, rot_y=wing_ang, major_segs=36, tube_segs=8)
+    # 12 radial hour tick marks around inner perimeter
+    for h_idx in range(12):
+        ha = (h_idx / 12.0) * math.pi * 2.0
+        tx_l = math.sin(ha) * 0.84
+        ty_l = math.cos(ha) * 0.84
+        b.add_box(
+            m_stainless,
+            (cx_sc + tx_l * cw_c, 12.18 + ty_l, cz_sc - tx_l * sw_c),
+            (0.036, 0.11, 0.045),
+            rot_y=wing_ang,
+            rot_z=-ha,
+        )
+    # Center hub & hour/minute hands
+    b.add_box(m_stainless, (cx_sc, 12.18, cz_sc), (0.14, 0.14, 0.14), rot_y=wing_ang)
     b.add_box(m_dark, (cx_sc, 12.40, cz_sc + 0.05), (0.085, 0.56, 0.045), rot_y=wing_ang)
     b.add_box(m_dark, (cx_sc + 0.12, 12.50, cz_sc + 0.07), (0.044, 0.80, 0.045), rot_y=wing_ang, rot_z=-0.52)
 
