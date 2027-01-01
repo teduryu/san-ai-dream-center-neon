@@ -275,17 +275,22 @@ export function buildNeonTower(materials) {
   });
 
   // 5. 3x Cylindrically-Wrapped Mitsubishi Three-Diamond at 120 deg intervals
-  // Per-arm addressable backlit perforated face + 3D curved neon glass tube materials
-  const armFaceMats = [0, 1, 2].map(() => materials.diamondFaceMat.clone());
-  const armTubeMats = [0, 1, 2].map(() => new THREE.MeshStandardMaterial({
-    color: 0xffb84d,
-    emissive: new THREE.Color(0xff9818),
-    emissiveIntensity: 2.8,
-    roughness: 0.16,
-    metalness: 0.06,
-  }));
+  // 3-face x 3-arm fully independent materials (F-14)
+  const faceArmFaceMats = [];
+  const faceArmTubeMats = [];
+  for (let fIdx = 0; fIdx < DIM.DIAMOND_BASE_ANGLES.length; fIdx++) {
+    const angle = DIM.DIAMOND_BASE_ANGLES[fIdx];
+    const armFaceMats = [0, 1, 2].map(() => materials.diamondFaceMat.clone());
+    const armTubeMats = [0, 1, 2].map(() => new THREE.MeshStandardMaterial({
+      color: 0xffb84d,
+      emissive: new THREE.Color(0xff9818),
+      emissiveIntensity: 2.8,
+      roughness: 0.16,
+      metalness: 0.06,
+    }));
+    faceArmFaceMats.push(armFaceMats);
+    faceArmTubeMats.push(armTubeMats);
 
-  for (const angle of DIM.DIAMOND_BASE_ANGLES) {
     const dGroup = createCurvedThreeDiamondGroup({
       baseAngle: angle,
       baseRadius: DIM.DIAMOND_RADIUS,
@@ -411,6 +416,83 @@ export function buildNeonTower(materials) {
     davit.add(stand, arm);
     root.add(davit);
   }
+
+  // 6e. F-13: Suspended Window-Cleaning Gondola & Dynamic Suspension Cables (Ginza front-right davit, 30 deg)
+  const gondolaAngle = Math.PI / 6;
+  const gondolaRadius = DIM.TOWER_LATTICE_RADIUS + 0.34;
+  const gondolaAnchorY = DIM.TOWER_CROWN_TOP + 1.02;
+  const gondolaRig = new THREE.Group();
+  gondolaRig.position.set(
+    Math.sin(gondolaAngle) * gondolaRadius,
+    0,
+    Math.cos(gondolaAngle) * gondolaRadius
+  );
+  gondolaRig.rotation.y = gondolaAngle;
+
+  const gondolaCar = new THREE.Group();
+  const gW = 2.10;
+  const gH = 1.06;
+  const gD = 0.84;
+  // Deck floor + lower kick-panel skirt (1963 ad-panel surface)
+  const gFloor = new THREE.Mesh(new THREE.BoxGeometry(gW, 0.08, gD), materials.spandrelMat);
+  gFloor.position.y = 0.04;
+  const gSkirtFront = new THREE.Mesh(new THREE.BoxGeometry(gW, 0.34, 0.04), materials.latticeAluminum);
+  gSkirtFront.position.set(0, 0.21, gD / 2 - 0.02);
+  const gSkirtBack = new THREE.Mesh(new THREE.BoxGeometry(gW, 0.34, 0.04), materials.spandrelMat);
+  gSkirtBack.position.set(0, 0.21, -gD / 2 + 0.02);
+  gondolaCar.add(gFloor, gSkirtFront, gSkirtBack);
+
+  // 4 corner posts + top & mid stainless safety rails
+  const gPostGeo = new THREE.CylinderGeometry(0.022, 0.022, gH, 6);
+  for (const sx of [-gW / 2 + 0.04, gW / 2 - 0.04]) {
+    for (const sz of [-gD / 2 + 0.04, gD / 2 - 0.04]) {
+      const post = new THREE.Mesh(gPostGeo, materials.stainless);
+      post.position.set(sx, gH / 2, sz);
+      gondolaCar.add(post);
+    }
+    // End hoist winch drum boxes
+    const winch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.28), materials.darkMetal);
+    winch.position.set(sx, gH * 0.62, 0);
+    gondolaCar.add(winch);
+    // Rubber guide rollers protecting the curved glass curtain wall
+    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.14, 10), materials.gasketRubber);
+    roller.rotation.z = Math.PI / 2;
+    roller.position.set(sx * 0.78, 0.18, -gD / 2 - 0.06);
+    gondolaCar.add(roller);
+  }
+  for (const ry of [0.64, gH]) {
+    for (const sz of [-gD / 2 + 0.04, gD / 2 - 0.04]) {
+      const railH = new THREE.Mesh(new THREE.BoxGeometry(gW, 0.032, 0.032), materials.stainless);
+      railH.position.set(0, ry, sz);
+      gondolaCar.add(railH);
+    }
+    for (const sx of [-gW / 2 + 0.04, gW / 2 - 0.04]) {
+      const railS = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, gD), materials.stainless);
+      railS.position.set(sx, ry, 0);
+      gondolaCar.add(railS);
+    }
+  }
+  gondolaRig.add(gondolaCar);
+
+  // Two dynamic vertical steel suspension cables stretching from rooftop davit to gondola winches
+  const cableGeo = new THREE.CylinderGeometry(0.012, 0.012, 1.0, 6);
+  const cableL = new THREE.Mesh(cableGeo, materials.stainless);
+  const cableR = new THREE.Mesh(cableGeo, materials.stainless);
+  gondolaRig.add(cableL, cableR);
+  root.add(gondolaRig);
+
+  function setGondolaHeight(y) {
+    const clampedY = Math.max(1.2, Math.min(DIM.BUILDING_HEIGHT + 0.4, y));
+    gondolaCar.position.y = clampedY;
+    const cableBotY = clampedY + gH * 0.76;
+    const cableLen = Math.max(0.5, gondolaAnchorY - cableBotY);
+    const cableMidY = cableBotY + cableLen * 0.5;
+    cableL.scale.set(1, cableLen, 1);
+    cableL.position.set(-gW / 2 + 0.04, cableMidY, 0);
+    cableR.scale.set(1, cableLen, 1);
+    cableR.position.set(gW / 2 - 0.04, cableMidY, 0);
+  }
+  setGondolaHeight(29.8); // Default parked near 9F eaves
 
   // Central lightning rod / antenna mast
   const mastH = DIM.ANTENNA_TOP - DIM.TOWER_CROWN_TOP;
@@ -559,19 +641,23 @@ export function buildNeonTower(materials) {
     tubeInst.instanceColor.needsUpdate = true;
   }
 
-  function setDiamondState(hexColor, emissiveIntensity, armFactors = [1, 1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      const f = armFactors[i] ?? 1.0;
-      const lit = emissiveIntensity * f;
-      // Uniform high-luminance glow across both backlit face and dense parallel neon tubes
-      // (clearly brighter than the surrounding red/blue drum, with zero outlier bright lines!)
-      armFaceMats[i].emissive.setHex(hexColor);
-      armFaceMats[i].emissiveIntensity = lit * 0.85;
-      armFaceMats[i].color.setHex(lit > 0.08 ? hexColor : 0x201c1c);
+  function setDiamondState(hexColor, emissiveIntensity, armFactors = [1, 1, 1], faceScales = [1, 1, 1]) {
+    for (let fIdx = 0; fIdx < faceArmFaceMats.length; fIdx++) {
+      const fScale = faceScales[fIdx] ?? 1.0;
+      const fMats = faceArmFaceMats[fIdx];
+      const tMats = faceArmTubeMats[fIdx];
+      const armsForFace = Array.isArray(armFactors[0]) ? (armFactors[fIdx] || [1, 1, 1]) : armFactors;
+      for (let i = 0; i < 3; i++) {
+        const f = (armsForFace[i] ?? 1.0) * fScale;
+        const lit = emissiveIntensity * f;
+        fMats[i].emissive.setHex(hexColor);
+        fMats[i].emissiveIntensity = lit * 0.85;
+        fMats[i].color.setHex(lit > 0.08 ? hexColor : 0x201c1c);
 
-      armTubeMats[i].emissive.setHex(hexColor);
-      armTubeMats[i].emissiveIntensity = lit * 1.05;
-      armTubeMats[i].color.setHex(lit > 0.08 ? hexColor : 0x282a30);
+        tMats[i].emissive.setHex(hexColor);
+        tMats[i].emissiveIntensity = lit * 1.05;
+        tMats[i].color.setHex(lit > 0.08 ? hexColor : 0x282a30);
+      }
     }
   }
 
@@ -593,5 +679,6 @@ export function buildNeonTower(materials) {
     setDiamondState,
     setTowerSpill,
     setBeacon,
+    setGondolaHeight,
   };
 }

@@ -65,6 +65,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     neonTower.setDiamondState(0x1a1a1c, 0.0);
     neonTower.setTowerSpill(0x000000, 0.0);
     neonTower.setBeacon(false);
+    neonTower.setGondolaHeight(29.8);
     collar.setLighting(false, 0.0);
     building.setAllFloorsBrightness(timePreset.interiorBrightness);
     banners.setBrightness(timePreset.interiorBrightness);
@@ -174,13 +175,19 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
     const spArms = spStep < 3
       ? [spStep === 0 ? 1.0 : 0.25, spStep === 1 ? 1.0 : 0.25, spStep === 2 ? 1.0 : 0.25]
       : [1.0, 1.0, 1.0];
-    neonTower.setDiamondState(spStep < 3 ? 0xffa820 : 0xffe49c, 2.3, spArms);
+    // 3-face independent rotational wave across the 120-deg Three-Diamonds (F-14)
+    const faceWave = [0, 1, 2].map((f) => 0.72 + 0.28 * Math.sin(t * 2.8 - f * (2 * Math.PI / 3)));
+    neonTower.setDiamondState(spStep < 3 ? 0xffa820 : 0xffe49c, 2.3, spArms, faceWave);
     neonTower.setTowerSpill(0xff6644, 2.0);
   }
 
   function renderOpeningCeremony(t) {
     const elapsed = (t - modeStartTime) % 17.5;
     const { rows, cols } = neonTower;
+
+    // 1963.1.13 Opening Ceremony: Frankie Sakai's exterior gondola ascends 1F -> RF in sync with floor light-up (F-13)
+    const gondolaFrac = Math.max(0, Math.min(1, (elapsed - 0.3) / 7.2));
+    neonTower.setGondolaHeight(1.6 + gondolaFrac * 29.4);
 
     for (let f = 0; f < 9; f++) {
       const floorOnTime = 0.5 + f * 0.78;
@@ -278,6 +285,7 @@ export function createNeonSequencer({ neonTower, collar, building, banners }) {
       return;
     }
 
+    neonTower.setGondolaHeight(29.8);
     building.setAllFloorsBrightness(timePreset.interiorBrightness);
     collar.setLighting(true, 1.0);
     banners.setBrightness(timePreset.interiorBrightness);
