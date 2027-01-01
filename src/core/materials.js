@@ -623,10 +623,6 @@ function drawBeltGlyphs(ctx, W, H, presetId, mode = 'front') {
   }
 }
 
-export function createBeltTexture(presetId) {
-  return createBeltChannelTextures(presetId).bgTex;
-}
-
 // 3D Channel-Letter Belt Texture Set (F-12): backlit acrylic diffuser + raised metallic return + crisp front face
 export function createBeltChannelTextures(presetId) {
   const W = 4096;
