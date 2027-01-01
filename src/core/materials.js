@@ -208,6 +208,31 @@ function createLuminousCeilingTexture() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 1024);
 
+  // Subtle per-bay / per-ring 1960s fluorescent lamp color-temperature & aging variation (F-25)
+  const ringRadii = [160, 232, 310, 396, 496];
+  const lampTints = [
+    'rgba(255, 232, 185, 0.22)', // warmer 3200K tube
+    'rgba(244, 250, 255, 0.16)', // slightly cooler 4200K replacement tube
+    'rgba(255, 242, 208, 0.12)', // nominal 3700K
+    'rgba(232, 214, 178, 0.24)', // slightly dimmer aged ballast
+  ];
+  for (let rIdx = 0; rIdx < ringRadii.length - 1; rIdx++) {
+    const r0 = ringRadii[rIdx];
+    const r1 = ringRadii[rIdx + 1];
+    for (let s = 0; s < 24; s++) {
+      const a0 = (s / 24) * Math.PI * 2;
+      const a1 = ((s + 1) / 24) * Math.PI * 2;
+      const h = Math.abs(Math.sin((s * 17 + rIdx * 31) * 12.9898) * 43758.5453);
+      const tintIdx = Math.floor((h % 1) * lampTints.length);
+      ctx.fillStyle = lampTints[tintIdx];
+      ctx.beginPath();
+      ctx.arc(cx, cy, r1, a0, a1);
+      ctx.arc(cx, cy, r0, a1, a0, true);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
   // Subtle concentric aluminum diffuser louver rings
   ctx.strokeStyle = 'rgba(130, 115, 92, 0.42)';
   for (const r of [190, 265, 340, 415, 488]) {
