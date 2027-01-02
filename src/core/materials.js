@@ -134,10 +134,25 @@ export function createMaterials() {
   });
 
   const convexBlackMirror = new THREE.MeshStandardMaterial({
-    color: 0x0b0e14,
+    color: 0x2b313a,
     roughness: 0.05,
     metalness: 0.94,
     envMapIntensity: 2.0,
+  });
+
+  // Thin dark bars of the wing lattice
+  const wingBar = new THREE.MeshStandardMaterial({
+    color: 0x4b4136,
+    map: bronzeTex,
+    roughness: 0.42,
+    metalness: 0.55,
+  });
+
+  // Silver-grey metal of the wing canopies, end posts and wall edges
+  const wingSilver = new THREE.MeshStandardMaterial({
+    color: 0xb9bdc2,
+    roughness: 0.46,
+    metalness: 0.30,
   });
 
   const latticeAluminum = new THREE.MeshStandardMaterial({
@@ -193,6 +208,8 @@ export function createMaterials() {
     graniteSculpture,
     koiKorinBronze,
     convexBlackMirror,
+    wingBar,
+    wingSilver,
     latticeAluminum,
     diamondShellMat,
     diamondBezelMat,
@@ -435,11 +452,14 @@ export function createFloorGlow() {
               }
             } else {
               vec2 toAxis = -vGlowPos.xz / max(gR, 0.001);
-              float facing = max(dot(gN.xz, toAxis), 0.0);
               float near = ${outer} / max(gR, ${outer});
               float below = 1.0 - smoothstep(${top} - 4.0, ${top} + 3.0, vGlowPos.y);
               // Faces that look away from the glass on the glass wall itself (mullions, floor lines) stay dark
               float apart = smoothstep(${outer} + 0.4, ${outer} + 2.0, gR);
+              // The cylinder is so wide that faces turned partly away from its axis still see a part of it
+              float beside = smoothstep(${outer} + 0.25, ${outer} + 0.7, gR);
+              float wrap = near * beside * (1.0 - abs(gN.y));
+              float facing = pow(max((dot(gN.xz, toAxis) + wrap) / (1.0 + wrap), 0.0), 1.0 + 0.3 * beside);
               glow = uGlowAll * below * (1.1 * facing * near + apart * near * near * (5.0 * max(gN.y, 0.0) + 0.35));
             }
             irradiance += uGlowColor * glow * GLOW_GAIN;
@@ -454,7 +474,61 @@ export function createFloorGlow() {
     mat.needsUpdate = true;
   }
 
+  // Tall convex black mirrors of the wings: besides the sky they reflect the lit cylinder, which is
+  // computed by following the mirrored view ray to the glass wall.
+  function makeWingMirror(mat) {
+    mat.userData.floorGlow = true;
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vMirrorPos;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vMirrorPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vMirrorPos;
+          uniform float uFloorY[10];
+          uniform float uFloorGlow[9];
+          uniform vec3 uGlowColor;`)
+        .replace('#include <opaque_fragment>', `
+          {
+            vec3 mV = normalize(vMirrorPos - cameraPosition);
+            vec3 mR = reflect(mV, inverseTransformDirection(normalize(normal), viewMatrix));
+            float qa = dot(mR.xz, mR.xz);
+            float qb = dot(vMirrorPos.xz, mR.xz);
+            float qc = dot(vMirrorPos.xz, vMirrorPos.xz) - ${(DIM.CYL_RADIUS * DIM.CYL_RADIUS).toFixed(4)};
+            float qd = qb * qb - qa * qc;
+            if (qa > 1e-5 && qd > 0.0 && qb < 0.0) {
+              vec3 hit = vMirrorPos + mR * ((-qb - sqrt(qd)) / qa);
+              if (hit.y > 0.0 && hit.y < ${top}) {
+                float lum = 0.0;
+                for (int i = 0; i < 9; i++) {
+                  float below = uFloorY[i + 1] - hit.y;
+                  float above = hit.y - uFloorY[i];
+                  if (below > 0.0 && above >= 0.0) {
+                    float band = i == 0 ? ${DIM.LIT_BAND_HEIGHTS[0].toFixed(2)} : i == 1 ? ${DIM.LIT_BAND_HEIGHTS[1].toFixed(2)} : i == 2 ? ${DIM.LIT_BAND_HEIGHTS[2].toFixed(2)} : 0.46;
+                    float room = 0.30 + 0.14 * above / (above + below);
+                    lum = uFloorGlow[i] * mix(room, 1.0, 1.0 - smoothstep(band - 0.05, band + 0.05, below));
+                    lum *= smoothstep(${(DIM.SLAB_THICKNESS - 0.04).toFixed(2)}, ${(DIM.SLAB_THICKNESS + 0.04).toFixed(2)}, above);
+                  }
+                }
+                // Mullions of the curtain wall
+                float bay = atan(hit.x, hit.z) * ${(DIM.CURTAIN_BAYS / (2 * Math.PI)).toFixed(5)};
+                float toBar = abs(fract(bay + 0.5) - 0.5) * ${((2 * Math.PI * DIM.CYL_RADIUS) / DIM.CURTAIN_BAYS).toFixed(4)};
+                lum *= smoothstep(0.05, 0.11, toBar);
+                float grazing = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 4.0);
+                outgoingLight = outgoingLight * 0.45 + uGlowColor * lum * (0.42 + 0.50 * grazing);
+              }
+            }
+          }
+          #include <opaque_fragment>`);
+    };
+    mat.customProgramCacheKey = () => 'wing_mirror';
+    mat.needsUpdate = true;
+  }
+
   return {
+    makeWingMirror,
     // Lamps shine by themselves and must not be lit a second time
     exclude(mat) {
       mat.userData.floorGlow = true;

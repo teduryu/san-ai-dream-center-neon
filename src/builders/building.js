@@ -306,19 +306,60 @@ function createKoiKorinSculpture(materials, tailSide = 1) {
  * Helper: Build the crisp triangular cantilevered canopy fin projecting from the 1F-3F wing walls
  * (clearly visible on both left & right sides in the schematic and Photo 2).
  */
-function createTriangularCanopy(spanX, depthZ, thicknessY, mat) {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.lineTo(spanX, 0);
-  shape.lineTo(0, depthZ);
-  shape.closePath();
-
+// A polygon in plan ([x, z] points) extruded downward from y = 0
+function createPlanPrism(points, thicknessY, mat) {
+  const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, z)));
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: thicknessY,
     bevelEnabled: false,
   });
   geo.rotateX(Math.PI / 2);
   return new THREE.Mesh(geo, mat);
+}
+
+// 1F side entrances (F-46)
+const SIDE_DOOR_START = (DIM.SIDE_DOOR_START_DEG * Math.PI) / 180;
+const SIDE_DOOR_END = (DIM.SIDE_DOOR_END_DEG * Math.PI) / 180;
+const SIDE_DOOR_HEAD = 2.62;
+
+// Low front wall in plan ([x, z], measured on the Jan 1963 photo)
+const FRONT_WALL_PATH = [
+  [-5.65, 2.3],
+  [-8.5, 3.9],
+  [-6.4, 7.9],
+  [6.4, 7.9],
+  [8.5, 3.9],
+  [5.65, 2.3],
+];
+
+// Parallel of an open path in plan at the given distance, with mitred corners
+function offsetPath(path, dist) {
+  const normal = (p, q) => {
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    return [-(q[1] - p[1]) / len, (q[0] - p[0]) / len];
+  };
+  return path.map((p, i) => {
+    const n0 = i > 0 ? normal(path[i - 1], p) : normal(p, path[i + 1]);
+    const n1 = i < path.length - 1 ? normal(p, path[i + 1]) : n0;
+    const k = dist / (1 + n0[0] * n1[0] + n0[1] * n1[1]);
+    return [p[0] + (n0[0] + n1[0]) * k, p[1] + (n0[1] + n1[1]) * k];
+  });
+}
+
+// Short rungs between neighbouring bars of the wing lattice: staggered at uneven heights.
+// scripts/build_glb.py repeats the same steps.
+function wingRungs() {
+  const steps = [1.15, 0.55, 1.45, 0.85, 1.70, 0.70];
+  const xs = DIM.WING_BAR_X;
+  const out = [];
+  for (let i = 0; i < xs.length - 1; i++) {
+    let y = DIM.WING_BASE_HEIGHT + 0.35 + ((i * 0.83) % 1.3);
+    for (let k = i; y < DIM.WING_HEIGHT - 0.35; k++) {
+      out.push({ x: (xs[i] + xs[i + 1]) * 0.5, y, w: xs[i + 1] - xs[i] - 0.06 });
+      y += steps[k % steps.length];
+    }
+  }
+  return out;
 }
 
 export function buildMainBuilding(materials) {
@@ -588,11 +629,11 @@ export function buildMainBuilding(materials) {
     root.add(slab);
 
     // F-40: the glass runs from floor to ceiling. Only a thin dark line marks each floor edge.
-    // 1F keeps a low base rail that skips the main entrance (-15..+15 deg) & sub-entrance (-60..-45 deg).
+    // 1F keeps a low base rail that skips the two side entrances.
     const lineArcs = f === 0
       ? [
-          { start: Math.PI / 12, len: (Math.PI * 19) / 12, segs: 40 },
-          { start: -Math.PI / 4, len: Math.PI / 6, segs: 8 },
+          { start: -SIDE_DOOR_START, len: SIDE_DOOR_START * 2, segs: 36 },
+          { start: SIDE_DOOR_END, len: Math.PI * 2 - SIDE_DOOR_END * 2, segs: 48 },
         ]
       : [{ start: 0, len: Math.PI * 2, segs: 72 }];
     const lineBot = f === 0 ? 0 : LINE_BOTTOM;
@@ -1083,36 +1124,28 @@ export function buildMainBuilding(materials) {
   frontGlass.renderOrder = 2;
   root.add(frontGlass);
 
-  // 1F front curved glass split around main entrance (-15..+15 deg) & sub-entrance (-60..-45 deg)
+  // 1F glass (F-46): one unbroken curve across the whole front, as on the Jan 1963 photo.
+  // Only the two side entrances in the folds between the cylinder and the wings interrupt it.
   const g1fH = DIM.FLOOR_Y[1] - 0.2;
+  const doorTransomY = SIDE_DOOR_HEAD + 0.10;
+  const doorArc = SIDE_DOOR_END - SIDE_DOOR_START;
   const g1fArcs = [
-    { start: -Math.PI * 0.75, len: (Math.PI * 5) / 12, segs: 15 },
-    { start: -Math.PI * 0.25, len: Math.PI / 6, segs: 6 },
-    { start: Math.PI / 12, len: (Math.PI * 2) / 3, segs: 24 },
+    { start: -SIDE_DOOR_START, len: SIDE_DOOR_START * 2, segs: 36, y0: 0.2 },
+    { start: SIDE_DOOR_END, len: Math.PI * 0.75 - SIDE_DOOR_END, segs: 12, y0: 0.2 },
+    { start: -Math.PI * 0.75, len: Math.PI * 0.75 - SIDE_DOOR_END, segs: 12, y0: 0.2 },
+    { start: SIDE_DOOR_START, len: doorArc, segs: 4, y0: doorTransomY },
+    { start: -SIDE_DOOR_END, len: doorArc, segs: 4, y0: doorTransomY },
   ];
   for (const ga of g1fArcs) {
+    const gH = 0.2 + g1fH - ga.y0;
     const g1f = new THREE.Mesh(
-      new THREE.CylinderGeometry(DIM.CYL_GLASS_RADIUS, DIM.CYL_GLASS_RADIUS, g1fH, ga.segs, 1, true, ga.start, ga.len),
+      new THREE.CylinderGeometry(DIM.CYL_GLASS_RADIUS, DIM.CYL_GLASS_RADIUS, gH, ga.segs, 1, true, ga.start, ga.len),
       materials.glassCurtain
     );
-    g1f.position.y = 0.2 + g1fH * 0.5;
+    g1f.position.y = ga.y0 + gH * 0.5;
     g1f.renderOrder = 2;
     root.add(g1f);
   }
-  // Transom glass above 1F main entrance header (y = 2.95..4.20) & sub-entrance header (y = 2.70..4.20)
-  const mainTransomGlass = new THREE.Mesh(
-    new THREE.CylinderGeometry(DIM.CYL_GLASS_RADIUS, DIM.CYL_GLASS_RADIUS, DIM.FLOOR_Y[1] - 2.95, 6, 1, true, -Math.PI / 12, Math.PI / 6),
-    materials.glassCurtain
-  );
-  mainTransomGlass.position.y = (2.95 + DIM.FLOOR_Y[1]) * 0.5;
-  mainTransomGlass.renderOrder = 2;
-  const subTransomGlass = new THREE.Mesh(
-    new THREE.CylinderGeometry(DIM.CYL_GLASS_RADIUS, DIM.CYL_GLASS_RADIUS, DIM.FLOOR_Y[1] - 2.70, 3, 1, true, -Math.PI / 3, Math.PI / 12),
-    materials.glassCurtain
-  );
-  subTransomGlass.position.y = (2.70 + DIM.FLOOR_Y[1]) * 0.5;
-  subTransomGlass.renderOrder = 2;
-  root.add(mainTransomGlass, subTransomGlass);
 
   // 6 of 24 bays (135..225 deg) use fire-code Shinko wired glass, mating flush with the 18-bay frontGlass (-135..+135 deg)
   // while spanning the rear service wing behind the cylinder's back-right shoulder (REAR_WING_OFFSET_X/Z).
@@ -1148,8 +1181,8 @@ export function buildMainBuilding(materials) {
     const sinA = Math.sin(a);
     const cosA = Math.cos(a);
 
-    // Mullion i = 0 (a = 0 deg) starts at the top of the 1F entrance sign
-    const mYBot = i === 0 ? 3.57 : 0;
+    // The mullions at +-75 deg start on top of the side entrance doors
+    const mYBot = i === 5 || i === DIM.CURTAIN_BAYS - 5 ? SIDE_DOOR_HEAD : 0;
     const mScaleY = (DIM.BUILDING_HEIGHT - mYBot) / DIM.BUILDING_HEIGHT;
     const mCenterY = (DIM.BUILDING_HEIGHT + mYBot) * 0.5;
 
@@ -1216,8 +1249,8 @@ export function buildMainBuilding(materials) {
   for (let f = 0; f < 9; f++) {
     const hy = DIM.FLOOR_Y[f] + DIM.SLAB_THICKNESS + 0.075;
     for (let i = 0; i < DIM.CURTAIN_BAYS; i++) {
-      // Leave 1F main entrance (bays 23, 0) & sub-entrance (bay 20) unobstructed
-      if (f === 0 && (i === 0 || i === 23 || i === 20)) continue;
+      // Leave the two 1F side entrances unobstructed
+      if (f === 0 && (i === 4 || i === 5 || i === 18 || i === 19)) continue;
       const a = ((i + 0.5) / DIM.CURTAIN_BAYS) * Math.PI * 2;
       hvacPlacements.push({ a, hy });
     }
@@ -1240,8 +1273,8 @@ export function buildMainBuilding(materials) {
   hvacSlotInst.instanceMatrix.needsUpdate = true;
   root.add(hvacBoxInst, hvacSlotInst);
 
-  // F-20: 1F Curved Entrance Portal, Tempered Glass Sliding Doors, Floor Track/Mat,
-  // Glass Vestibule (風除室), Automatic Door Mechanism, & Sub-Entrance (サブ出入口)
+  // F-46: Street level of Jan 1963. The front has neither door nor sign nor step, only a low dark wall
+  // standing before the glass. The entrances are at both sides, in the folds between cylinder and wings.
   const doorGlassMat = new THREE.MeshPhysicalMaterial({
     color: 0xd4ecee,
     metalness: 0.08,
@@ -1256,157 +1289,88 @@ export function buildMainBuilding(materials) {
     roughness: 0.92,
     metalness: 0.05,
   });
-  const vestibuleGlowMat = new THREE.MeshStandardMaterial({
+
+  // Low front wall: 12.8 m straight, bent back at both ends, then returning inward through the glass line
+  // so that it also screens the side entrances from the shop floor.
+  const wallH = DIM.FRONT_WALL_HEIGHT;
+  const wallT = 0.22;
+  for (const [halfT, yTop, h, mat] of [
+    [wallT * 0.5, wallH - 0.05, wallH - 0.05, materials.podiumStone],
+    [wallT * 0.5 + 0.02, wallH, 0.05, materials.wingSilver],
+  ]) {
+    const outline = [
+      ...offsetPath(FRONT_WALL_PATH, halfT),
+      ...offsetPath(FRONT_WALL_PATH, -halfT).reverse(),
+    ];
+    const part = createPlanPrism(outline, h, mat);
+    part.position.y = yTop;
+    part.castShadow = true;
+    part.receiveShadow = true;
+    root.add(part);
+  }
+
+  // Small lamps at the foot of the glass behind the wall (points of light on the photo; their shape is a guess)
+  const footLampMat = new THREE.MeshStandardMaterial({
     color: 0xfff7e2,
-    emissive: new THREE.Color(0xffe0a0),
-    emissiveIntensity: 0.95,
-    roughness: 0.28,
+    emissive: new THREE.Color(0xfff0d0),
+    emissiveIntensity: 1.1,
+    roughness: 0.3,
   });
-  const safetyBandMat = new THREE.MeshStandardMaterial({
-    color: 0xeef4f6,
-    roughness: 0.55,
-    metalness: 0.10,
-    transparent: true,
-    opacity: 0.65,
-    depthWrite: false,
-  });
-
-  const entranceGroup = new THREE.Group();
-  entranceGroup.position.set(0, 0, DIM.CYL_RADIUS + 0.08);
-
-  // Automatic door header housing (自動ドア機構) with sensor bar & downlights
-  const entHeader = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.34, 0.62), materials.stainless);
-  entHeader.position.set(0, 2.78, 0.14);
-  const autoSensorBar = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.09, 0.06), materials.darkMetal);
-  autoSensorBar.position.set(0, 2.74, 0.46);
-  const entJambL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.75, 0.38), materials.stainless);
-  entJambL.position.set(-1.59, 1.375, 0.08);
-  const entJambR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.75, 0.38), materials.stainless);
-  entJambR.position.set(1.59, 1.375, 0.08);
-  // Stainless return cheeks bridging portal jambs (±1.66 m) flush to ±15 deg curtain mullions (±1.838 m)
-  const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 2.75, 0.30), materials.stainless);
-  cheekL.position.set(-1.76, 1.375, -0.02);
-  const cheekR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 2.75, 0.30), materials.stainless);
-  cheekR.position.set(1.76, 1.375, -0.02);
-  entranceGroup.add(entHeader, autoSensorBar, entJambL, entJambR, cheekL, cheekR);
-
-  // 2 central sliding tempered glass door panels + 2 fixed sidelight panels
-  const doorPanels = [
-    { x: -1.16, w: 0.72, z: 0.06, isSlide: false },
-    { x: -0.40, w: 0.78, z: 0.12, isSlide: true },
-    { x: 0.40, w: 0.78, z: 0.12, isSlide: true },
-    { x: 1.16, w: 0.72, z: 0.06, isSlide: false },
-  ];
-  for (const dp of doorPanels) {
-    const gPane = new THREE.Mesh(new THREE.BoxGeometry(dp.w, 2.16, 0.018), doorGlassMat);
-    gPane.position.set(dp.x, 1.46, dp.z);
-    gPane.renderOrder = 3;
-    const topShoe = new THREE.Mesh(new THREE.BoxGeometry(dp.w + 0.02, 0.08, 0.045), materials.stainless);
-    topShoe.position.set(dp.x, 2.57, dp.z);
-    const botKick = new THREE.Mesh(new THREE.BoxGeometry(dp.w + 0.02, 0.15, 0.045), materials.stainless);
-    botKick.position.set(dp.x, 0.443, dp.z);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(dp.w - 0.04, 0.055, 0.024), safetyBandMat);
-    band.position.set(dp.x, 1.18, dp.z);
-    band.renderOrder = 4;
-    entranceGroup.add(gPane, topShoe, botKick, band);
+  floorGlow.exclude(footLampMat);
+  for (const deg of [-60, -45, 45, 60]) {
+    const a = (deg * Math.PI) / 180;
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), footLampMat);
+    lamp.position.set(Math.sin(a) * (DIM.CYL_RADIUS + 0.34), 0.14, Math.cos(a) * (DIM.CYL_RADIUS + 0.34));
+    root.add(lamp);
   }
-  const doorHandleL = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.85, 8), materials.stainless);
-  doorHandleL.position.set(-0.14, 1.18, 0.18);
-  const doorHandleR = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.85, 8), materials.stainless);
-  doorHandleR.position.set(0.14, 1.18, 0.18);
-  entranceGroup.add(doorHandleL, doorHandleR);
 
-  // Granitic threshold step bridging sitePlinth (0.14 m) to 1F slab (r = 6.82 m, y = 0.34 m), track & ribbed mat
-  const entStep = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.20, 0.88), materials.rearStone);
-  entStep.position.set(0, 0.24, 0.08);
-  const floorTrack = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.024, 0.24), materials.stainless);
-  floorTrack.position.set(0, 0.352, 0.10);
-  const entMatFloor = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.022, 1.48), entMatFloorMat);
-  entMatFloor.position.set(0, 0.354, -0.76);
-  entranceGroup.add(entStep, floorTrack, entMatFloor);
+  // Side entrances: a pair of glass doors under a small silver canopy. The place, the width and the canopy
+  // are read from the photo; the doors themselves are not visible there and remain a guess.
+  const doorMid = (SIDE_DOOR_START + SIDE_DOOR_END) * 0.5;
+  const doorHalfW = Math.sin((SIDE_DOOR_END - SIDE_DOOR_START) * 0.5) * DIM.CYL_GLASS_RADIUS;
+  const doorR = Math.cos((SIDE_DOOR_END - SIDE_DOOR_START) * 0.5) * DIM.CYL_GLASS_RADIUS;
+  for (const dir of [1, -1]) {
+    const a = dir * doorMid;
+    const door = new THREE.Group();
+    door.position.set(Math.sin(a) * doorR, 0, Math.cos(a) * doorR);
+    door.rotation.y = a;
+    const floorY = DIM.SLAB_THICKNESS;
+    const header = new THREE.Mesh(new THREE.BoxGeometry(doorHalfW * 2 + 0.10, 0.18, 0.24), materials.stainless);
+    header.position.set(0, SIDE_DOOR_HEAD, 0.02);
+    door.add(header);
+    const leafW = doorHalfW - 0.09;
+    const leafH = SIDE_DOOR_HEAD - 0.09 - floorY - 0.02;
+    for (const sx of [-1, 1]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.10, SIDE_DOOR_HEAD, 0.20), materials.stainless);
+      jamb.position.set(sx * doorHalfW, SIDE_DOOR_HEAD * 0.5, 0.02);
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, 0.018), doorGlassMat);
+      leaf.position.set(sx * (leafW * 0.5 + 0.012), floorY + 0.02 + leafH * 0.5, 0.02);
+      leaf.renderOrder = 3;
+      const kick = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.14, 0.04), materials.stainless);
+      kick.position.set(sx * (leafW * 0.5 + 0.012), floorY + 0.09, 0.02);
+      const pull = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.70, 8), materials.stainless);
+      pull.position.set(sx * 0.10, floorY + 1.02, 0.08);
+      door.add(jamb, leaf, kick, pull);
+    }
+    // Shop floor edge, one step down to the pavement, and a mat inside
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(doorHalfW * 2, floorY, 0.56), materials.rearStone);
+    sill.position.set(0, floorY * 0.5, 0.02);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(doorHalfW * 2, 0.19, 0.36), materials.rearStone);
+    step.position.set(0, 0.095, 0.48);
+    const mat = new THREE.Mesh(new THREE.BoxGeometry(doorHalfW * 2 - 0.3, 0.02, 0.80), entMatFloorMat);
+    mat.position.set(0, floorY + 0.012, -0.62);
+    door.add(sill, step, mat);
+    root.add(door);
 
-  // Glass Vestibule (風除室) extending 1.55 m inward & meeting outer frame at z = +0.06 m
-  const vestDepth = 1.55;
-  const sideDepth = vestDepth + 0.06;
-  const sideMidZ = (-vestDepth + 0.06) * 0.5;
-  for (const sx of [-1, 1]) {
-    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.30, sideDepth), doorGlassMat);
-    sideGlass.position.set(sx * 1.54, 1.52, sideMidZ);
-    sideGlass.renderOrder = 3;
-    const sideTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, sideDepth), materials.stainless);
-    sideTop.position.set(sx * 1.54, 2.66, sideMidZ);
-    const sideBot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, sideDepth), materials.stainless);
-    sideBot.position.set(sx * 1.54, 0.40, sideMidZ);
-    entranceGroup.add(sideGlass, sideTop, sideBot);
+    const smallCanopy = createPlanPrism(
+      [[7.05, 1.02], [9.55, -0.42], [9.55, 2.20], [7.00, 2.20]].map(([x, z]) => [dir * x, z]),
+      0.60,
+      materials.wingSilver
+    );
+    smallCanopy.position.y = 4.60;
+    smallCanopy.castShadow = true;
+    root.add(smallCanopy);
   }
-  const vestCeil = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.08, vestDepth), vestibuleGlowMat);
-  vestCeil.position.set(0, 2.68, -vestDepth * 0.5);
-  const innerHeader = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.22, 0.16), materials.stainless);
-  innerHeader.position.set(0, 2.68, -vestDepth);
-  for (const sx of [-1, 1]) {
-    const ij = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.65, 0.14), materials.stainless);
-    ij.position.set(sx * 1.52, 1.35, -vestDepth);
-    const iDoor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 2.20, 0.018), doorGlassMat);
-    iDoor.position.set(sx * 0.92, 1.46, -vestDepth);
-    iDoor.renderOrder = 3;
-    entranceGroup.add(ij, iDoor);
-  }
-  entranceGroup.add(vestCeil, innerHeader);
-
-  // F-22a: Main Entrance Illuminated Fascia Sign ("三愛ドリームセンター / SAN-AI DREAM CENTER")
-  const mainSignTex = createTenantSignTexture({
-    title: '三愛ドリームセンター',
-    subtitle: 'SAN-AI DREAM CENTER',
-    bg: '#fbf5e8',
-    fg: '#1b1714',
-    accent: '#c62828',
-  });
-  const mainSignMat = new THREE.MeshStandardMaterial({
-    map: mainSignTex,
-    emissive: new THREE.Color(0xfff0d4),
-    emissiveMap: mainSignTex,
-    emissiveIntensity: 0.72,
-    roughness: 0.28,
-  });
-  const mainSignBox = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.62, 0.16), materials.stainless);
-  mainSignBox.position.set(0, 3.26, 0.26);
-  const mainSignFace = new THREE.Mesh(new THREE.PlaneGeometry(3.04, 0.54), mainSignMat);
-  mainSignFace.position.set(0, 3.26, 0.345);
-  for (const sx of [-1, 1]) {
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.26), materials.stainless);
-    strut.position.set(sx * 1.10, 3.26, 0.08);
-    entranceGroup.add(strut);
-  }
-  entranceGroup.add(mainSignBox, mainSignFace);
-  root.add(entranceGroup);
-
-  // F-20b: Sub-Entrance Portal on Chuo-dori side (centered cleanly on bay 20, theta = -52.5 deg)
-  const subAng = (-52.5 * Math.PI) / 180;
-  const subEntGroup = new THREE.Group();
-  subEntGroup.position.set(Math.sin(subAng) * (DIM.CYL_RADIUS + 0.06), 0, Math.cos(subAng) * (DIM.CYL_RADIUS + 0.06));
-  subEntGroup.rotation.y = subAng;
-  const subHeader = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.24, 0.38), materials.stainless);
-  subHeader.position.set(0, 2.58, 0.06);
-  for (const sx of [-1, 1]) {
-    const sj = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.58, 0.28), materials.stainless);
-    sj.position.set(sx * 0.84, 1.29, 0.04);
-    const sd = new THREE.Mesh(new THREE.BoxGeometry(0.74, 2.08, 0.018), doorGlassMat);
-    sd.position.set(sx * 0.39, 1.41, 0.06);
-    sd.renderOrder = 3;
-    const sk = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.04), materials.stainless);
-    sk.position.set(sx * 0.39, 0.43, 0.06);
-    const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.65, 8), materials.stainless);
-    sh.position.set(sx * 0.10, 1.12, 0.12);
-    subEntGroup.add(sj, sd, sk, sh);
-  }
-  const subStep = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.20, 0.80), materials.rearStone);
-  subStep.position.set(0, 0.24, 0.05);
-  const subTrack = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.022, 0.22), materials.stainless);
-  subTrack.position.set(0, 0.352, 0.05);
-  const subMat = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.02, 0.26), entMatFloorMat);
-  subMat.position.set(0, 0.354, 0.30);
-  subEntGroup.add(subHeader, subStep, subTrack, subMat);
-  root.add(subEntGroup);
 
   // F-22b: 1F Interior Illuminated Tenant Window Signs ("三愛化粧品 / SHISEIDO • MAX FACTOR")
   const tenantSignSpecs = [
@@ -1447,30 +1411,36 @@ export function buildMainBuilding(materials) {
     root.add(tGroup);
   }
 
-  // 4. "4"-Shaped Site Base & 4-Story Folding-Screen Wing Walls ("コイコリン" 壁面・高さ 14.4 m / 4F)
-  // Grounded directly in the 60th-anniversary book (7.pdf p.5 & 4.pdf aerial):
-  // - Reaches into the 4F storey (y = 14.4 m), half-opened backward like a folding screen (±30 deg).
-  // - Sculpted bronze irregular frames (ブロンズの変形枠) inlaid with 3D glossy black convex mirrors (黒の凸面鏡).
-  // - Triangular cantilevered canopy fin at 3F-4F boundary (just above y = 11.9 m = 4F "second ground" slab).
-  const wingH = DIM.WING_HEIGHT; // 14.4 m
+  // 4. Site Base & 4-Story Folding-Screen Wing Walls ("コイコリン" 壁面・高さ 15.1 m / 4F, F-47)
+  // - Reaches the 5F floor line, half-opened backward like a folding screen (±30 deg; 7.pdf p.5 & 4.pdf aerial).
+  // - Bronze lattice of thin, unevenly spaced vertical bars with short staggered rungs, and behind it tall
+  //   convex black mirrors reflecting the lit cylinder (Jan 1963 night photo, 1967 colour photo, journal no.171).
+  // - Silver canopy at the 3F-4F boundary over the full width of the wing (F-48).
+  const wingH = DIM.WING_HEIGHT;
   const wingLen = DIM.WING_LENGTH;
   const wingThk = DIM.WING_THICKNESS;
   const wingAng = DIM.WING_ANGLE; // 0.52 rad (30 deg swept back, matching aerial 4.pdf)
+  const postW = 0.30;             // Silver post closing the outer end
+  const baseH = DIM.WING_BASE_HEIGHT;
 
-  // Architectural "4"-shaped site plinth (y = 0 .. 0.14 m)
+  // Site base, flush with the pavement (no step is visible in front of the wall)
   const siteShape = new THREE.Shape();
-  siteShape.moveTo(-4.6, 7.6);
-  siteShape.lineTo(4.6, 7.6);
-  siteShape.lineTo(12.2, -1.9);
+  siteShape.moveTo(-6.45, 8.0);
+  siteShape.lineTo(6.45, 8.0);
+  siteShape.lineTo(8.62, 3.95);
+  siteShape.lineTo(13.0, -0.6);
+  siteShape.lineTo(12.3, -2.4);
   siteShape.lineTo(11.9, -10.8);
   siteShape.lineTo(5.8, -10.8);
   siteShape.lineTo(2.4, -8.2);
-  siteShape.lineTo(-12.0, -1.8);
+  siteShape.lineTo(-12.3, -2.4);
+  siteShape.lineTo(-13.0, -0.6);
+  siteShape.lineTo(-8.62, 3.95);
   siteShape.closePath();
-  const siteGeo = new THREE.ExtrudeGeometry(siteShape, { depth: 0.14, bevelEnabled: false });
+  const siteGeo = new THREE.ExtrudeGeometry(siteShape, { depth: 0.04, bevelEnabled: false });
   siteGeo.rotateX(Math.PI / 2);
   const sitePlinth = new THREE.Mesh(siteGeo, materials.podiumStone);
-  sitePlinth.position.y = 0.14;
+  sitePlinth.position.y = 0.04;
   sitePlinth.receiveShadow = true;
   root.add(sitePlinth);
 
@@ -1479,18 +1449,54 @@ export function buildMainBuilding(materials) {
   const anchorX = Math.sin(anchorTheta) * DIM.CYL_RADIUS;
   const anchorZ = Math.cos(anchorTheta) * DIM.CYL_RADIUS;
 
-  // Custom 3D Rectangular Convex Mirror Pane geometry:
-  // Straight rectangular edges fitted tightly inside the bronze lattice, with smooth pillow convexity in Z!
-  const rectMirrorGeo = new THREE.PlaneGeometry(1.0, 1.0, 8, 12);
+  // Tall convex mirrors: upright parts of cylinders, curved almost to a half circle
+  const mirrorTop = wingH - 0.10;
+  const mirrorH = mirrorTop - baseH;
+  const mirrorHalf = 1.36; // rad
+  const wingMirrors = [];
   {
-    const pos = rectMirrorGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const px = pos.getX(i); // -0.5 .. +0.5
-      const py = pos.getY(i); // -0.5 .. +0.5
-      const bulge = Math.cos(px * Math.PI) * Math.cos(py * Math.PI);
-      pos.setZ(i, bulge * 0.075);
+    let x = 0.40;
+    for (const w of DIM.WING_MIRROR_WIDTHS) {
+      const r = (w * 0.5) / Math.sin(mirrorHalf);
+      wingMirrors.push({
+        x: x + w * 0.5,
+        z: -0.06 - r,
+        geo: new THREE.CylinderGeometry(r, r, mirrorH, 28, 1, true, -mirrorHalf, mirrorHalf * 2),
+      });
+      x += w;
     }
-    rectMirrorGeo.computeVertexNormals();
+  }
+  floorGlow.makeWingMirror(materials.convexBlackMirror);
+
+  const barGeo = new THREE.BoxGeometry(0.06, mirrorH, 0.12);
+  const rungs = wingRungs();
+  const rungGeo = new THREE.BoxGeometry(1, 0.085, 0.10);
+
+  // Flagpole with finial, pulley truck, halyard ropes and cleat (F-24)
+  const finialMat = new THREE.MeshStandardMaterial({
+    color: 0xd9b35a,
+    metalness: 0.88,
+    roughness: 0.22,
+  });
+  const ropeMat = new THREE.MeshStandardMaterial({ color: 0xe6e2d6, roughness: 0.85, metalness: 0.05 });
+  function addFlagpole(wg, dir, x, baseY, z, poleH) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.048, poleH, 10), materials.stainless);
+    pole.position.set(x, baseY + poleH / 2, z);
+    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.115, 0.14, 12), materials.koiKorinBronze);
+    flange.position.set(x, baseY + 0.07, z);
+    const finialBall = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), finialMat);
+    finialBall.position.set(x, baseY + poleH + 0.09, z);
+    const pulleyTruck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.07, 10), materials.stainless);
+    pulleyTruck.position.set(x, baseY + poleH - 0.03, z);
+    const ropeLen = poleH - 1.05;
+    const ropeGeo = new THREE.CylinderGeometry(0.006, 0.006, ropeLen, 5);
+    const ropeA = new THREE.Mesh(ropeGeo, ropeMat);
+    ropeA.position.set(x + dir * 0.052, baseY + 1.02 + ropeLen * 0.5, z);
+    const ropeB = new THREE.Mesh(ropeGeo, ropeMat);
+    ropeB.position.set(x + dir * 0.072, baseY + 1.02 + ropeLen * 0.5, z);
+    const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.04), materials.stainless);
+    cleat.position.set(x + dir * 0.055, baseY + 1.05, z);
+    wg.add(pole, flange, finialBall, pulleyTruck, ropeA, ropeB, cleat);
   }
 
   function buildFoldingScreenWing(dir) {
@@ -1498,168 +1504,104 @@ export function buildMainBuilding(materials) {
     wg.position.set(dir * anchorX, 0, anchorZ);
     wg.rotation.y = dir * wingAng;
 
-    // Main 4-story structural backing wall (height = 14.4 m); inner end inset so rear corner stays outside CYL_GLASS_RADIUS (r_min >= 7.06 m)
+    // Structural wall at the back; its inner end is inset so that it stays outside the curtain wall
     const wallInset = 0.52;
     const backingLen = wingLen - wallInset;
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(backingLen, wingH, wingThk), materials.rearStone);
-    wall.position.set(dir * (wallInset + backingLen * 0.5), wingH / 2, -wingThk * 0.5);
+    const backThk = 0.14;
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(backingLen, wingH, backThk), materials.rearStone);
+    wall.position.set(dir * (wallInset + backingLen * 0.5), wingH / 2, -wingThk + backThk * 0.5);
     wall.castShadow = true;
     wall.receiveShadow = true;
     wg.add(wall);
 
-    // Top bronze parapet coping on the wing top (y = 14.46 m), inset to clear curved curtain glass
-    const copingInset = 0.56;
-    const copingLen = (wingLen + 0.07) - copingInset;
-    const coping = new THREE.Mesh(
-      new THREE.BoxGeometry(copingLen, 0.20, wingThk + 0.16),
-      materials.koiKorinBronze
+    // Dark lining behind and between the mirrors
+    const lining = new THREE.Mesh(new THREE.BoxGeometry(wingLen - postW - 0.52, mirrorH, 0.03), materials.darkMetal);
+    lining.position.set(dir * (wingLen - postW + 0.52) * 0.5, baseH + mirrorH * 0.5, -wingThk + backThk + 0.015);
+    wg.add(lining);
+
+    // Dark base wall below the mirrors
+    const base = new THREE.Mesh(new THREE.BoxGeometry(wingLen - postW - 0.12, baseH, 0.62), materials.podiumStone);
+    base.position.set(dir * (0.12 + (wingLen - postW - 0.12) * 0.5), baseH * 0.5, -0.19);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    wg.add(base);
+
+    // Silver post over the full height at the outer end, and a thin silver line along the top
+    const post = new THREE.Mesh(new THREE.BoxGeometry(postW, wingH + 0.06, wingThk + 0.18), materials.wingSilver);
+    post.position.set(dir * (wingLen - postW * 0.5), (wingH + 0.06) * 0.5, -wingThk * 0.5 + 0.07);
+    post.castShadow = true;
+    const copingLen = wingLen - postW - 0.56;
+    const coping = new THREE.Mesh(new THREE.BoxGeometry(copingLen, 0.10, wingThk + 0.16), materials.wingSilver);
+    coping.position.set(dir * (0.56 + copingLen * 0.5), wingH - 0.04, -wingThk * 0.5 + 0.06);
+    const headRail = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.10, 0.16), materials.wingSilver);
+    headRail.position.set(dir * 0.33, wingH - 0.04, 0.06);
+    wg.add(post, coping, headRail);
+
+    for (const wm of wingMirrors) {
+      const mirror = new THREE.Mesh(wm.geo, materials.convexBlackMirror);
+      mirror.position.set(dir * wm.x, baseH + mirrorH * 0.5, wm.z);
+      wg.add(mirror);
+    }
+
+    // Bronze lattice: thin bars and short rungs between neighbouring bars
+    const bars = new THREE.InstancedMesh(barGeo, materials.wingBar, DIM.WING_BAR_X.length);
+    const rungInst = new THREE.InstancedMesh(rungGeo, materials.koiKorinBronze, rungs.length);
+    const wDummy = new THREE.Object3D();
+    DIM.WING_BAR_X.forEach((bx, i) => {
+      wDummy.position.set(dir * bx, baseH + mirrorH * 0.5, 0.06);
+      wDummy.scale.set(1, 1, 1);
+      wDummy.updateMatrix();
+      bars.setMatrixAt(i, wDummy.matrix);
+    });
+    rungs.forEach((r, i) => {
+      wDummy.position.set(dir * r.x, r.y, 0.06);
+      wDummy.scale.set(r.w, 1, 1);
+      wDummy.updateMatrix();
+      rungInst.setMatrixAt(i, wDummy.matrix);
+    });
+    bars.castShadow = true;
+    wg.add(bars, rungInst);
+
+    // F-48: canopy. Its front face runs parallel to the street front while the wing folds back behind it,
+    // so its plan is a triangle that is deepest at the outer end.
+    const canopyLen = wingLen - postW;
+    const frontLen = canopyLen * Math.cos(wingAng) * 0.95;
+    const canopy = createPlanPrism(
+      [
+        [0, 0],
+        [dir * frontLen * Math.cos(wingAng), frontLen * Math.sin(wingAng)],
+        [dir * canopyLen, 0],
+      ],
+      DIM.WING_CANOPY_THICKNESS,
+      materials.wingSilver
     );
-    coping.position.set(dir * (copingInset + copingLen * 0.5), wingH + 0.06, -wingThk * 0.5);
-    wg.add(coping);
-
-    // Dark recessed mirror-backing plate on front face (+Z)
-    const backPlate = new THREE.Mesh(
-      new THREE.BoxGeometry(wingLen - 0.04, wingH - 0.06, 0.04),
-      materials.darkMetal
-    );
-    backPlate.position.set(dir * (wingLen * 0.5), wingH / 2, 0.02);
-    wg.add(backPlate);
-
-    // Authentic Masayuki Nagare "Koi-korin" Staggered Rectangular Bronze Lattice (ずれた格子状, 7.pdf close-up!):
-    // 8 tall vertical columns; odd columns are offset vertically by half a pane height (running-bond staggered grid)
-    const cols = 8;
-    const rows = 8;
-    const padX = 0.12;
-    const padY = 0.12;
-    const innerW = wingLen - padX * 2;
-    const innerH = wingH - padY * 2;
-    const cellW = innerW / cols;   // ~0.658 m
-    const cellH = innerH / rows;   // ~1.770 m (tall slender ~1:2.7 rectangular panes!)
-    const vRibW = 0.075;
-    const hRibH = 0.135;           // Prominent horizontal bronze bar (carrying RICOH & Riken Optical marks)
-
-    // Continuous vertical bronze mullions separating the 8 columns
-    for (let c = 0; c <= cols; c++) {
-      const rx = dir * (padX + c * cellW);
-      const ribW = (c === 0 || c === cols) ? 0.12 : vRibW;
-      const vRib = new THREE.Mesh(
-        new THREE.BoxGeometry(ribW, wingH, 0.12),
-        materials.koiKorinBronze
-      );
-      vRib.position.set(rx, wingH / 2, 0.06);
-      wg.add(vRib);
-    }
-
-    // Top & bottom continuous bronze perimeter rails
-    for (const ry of [padY * 0.5, wingH - padY * 0.5]) {
-      const rail = new THREE.Mesh(
-        new THREE.BoxGeometry(wingLen, padY, 0.12),
-        materials.koiKorinBronze
-      );
-      rail.position.set(dir * (wingLen * 0.5), ry, 0.06);
-      wg.add(rail);
-    }
-
-    // Compute exact staggered rectangular cells (even cols: 8 full panes; odd cols: half + 7 full + half = 9 panes)
-    const panes = [];
-    for (let c = 0; c < cols; c++) {
-      const cx = dir * (padX + (c + 0.5) * cellW);
-      const isOdd = (c % 2 === 1);
-      const yBreaks = [padY];
-      if (isOdd) {
-        for (let r = 0; r < rows; r++) {
-          yBreaks.push(padY + (r + 0.5) * cellH);
-        }
-      } else {
-        for (let r = 1; r < rows; r++) {
-          yBreaks.push(padY + r * cellH);
-        }
-      }
-      yBreaks.push(wingH - padY);
-
-      // Place staggered horizontal bronze divider bars between stacked panes in this column
-      for (let i = 1; i < yBreaks.length - 1; i++) {
-        const hBar = new THREE.Mesh(
-          new THREE.BoxGeometry(cellW - vRibW * 0.5, hRibH, 0.115),
-          materials.koiKorinBronze
-        );
-        hBar.position.set(cx, yBreaks[i], 0.058);
-        wg.add(hBar);
-      }
-
-      // Record rectangular convex mirror pane bounds inside each bronze-framed cell
-      for (let i = 0; i < yBreaks.length - 1; i++) {
-        const y0 = yBreaks[i] + (i === 0 ? 0.01 : hRibH * 0.5);
-        const y1 = yBreaks[i + 1] - (i === yBreaks.length - 2 ? 0.01 : hRibH * 0.5);
-        const ph = y1 - y0;
-        if (ph > 0.12) {
-          panes.push({
-            cx,
-            cy: (y0 + y1) * 0.5,
-            pw: cellW - vRibW - 0.01,
-            ph,
-          });
-        }
-      }
-    }
-
-    // Instanced 3D Rectangular Convex Black Mirrors tightly inset into the staggered bronze lattice
-    const mirrorInst = new THREE.InstancedMesh(rectMirrorGeo, materials.convexBlackMirror, panes.length);
-    const mDummy = new THREE.Object3D();
-    for (let i = 0; i < panes.length; i++) {
-      const p = panes[i];
-      mDummy.position.set(p.cx, p.cy, 0.045);
-      mDummy.rotation.set(0, 0, 0);
-      mDummy.scale.set(p.pw, p.ph, 1.0);
-      mDummy.updateMatrix();
-      mirrorInst.setMatrixAt(i, mDummy.matrix);
-    }
-    mirrorInst.instanceMatrix.needsUpdate = true;
-    wg.add(mirrorInst);
-
-    // Bold triangular cantilevered canopy fin at 3F-4F boundary (just above y = 11.9 m = 4F "second ground" slab!)
-    // Matches 7.pdf opening night (3 stories below canopy, 1 story of bronze-mirror wing above to 4F!)
-    const canopy = createTriangularCanopy(dir * (wingLen * 0.90), 2.55, 0.40, materials.rearStone);
-    canopy.position.set(0, DIM.FLOOR_Y[3] + 0.20, 0.02);
+    canopy.position.y = DIM.WING_CANOPY_TOP;
     canopy.castShadow = true;
     wg.add(canopy);
+    for (const t of [0.34, 0.67]) {
+      const joint = new THREE.Mesh(
+        new THREE.BoxGeometry(0.014, DIM.WING_CANOPY_THICKNESS, 0.014),
+        materials.darkMetal
+      );
+      joint.position.set(
+        dir * frontLen * t * Math.cos(wingAng),
+        DIM.WING_CANOPY_TOP - DIM.WING_CANOPY_THICKNESS * 0.5,
+        frontLen * t * Math.sin(wingAng)
+      );
+      joint.rotation.y = -dir * wingAng;
+      wg.add(joint);
+    }
 
-    // F-24: Outer vertical stainless flagpole with finial, pulley truck, halyard rope, cleat, & toggleable company flag
+    // F-49: one tall pole on each wing; the left canopy also carries three short ones (Jan 1963 photo)
     const poleH = 4.05;
-    const poleX = dir * (wingLen - 0.32);
+    const poleX = dir * (dir > 0 ? 4.85 : 3.70);
     const poleZ = -wingThk * 0.5;
-    const flagpole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.026, 0.048, poleH, 10),
-      materials.stainless
-    );
-    flagpole.position.set(poleX, wingH + poleH / 2, poleZ);
-
-    const poleBaseFlange = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.085, 0.115, 0.14, 12),
-      materials.koiKorinBronze
-    );
-    poleBaseFlange.position.set(poleX, wingH + 0.20, poleZ);
-
-    const finialMat = new THREE.MeshStandardMaterial({
-      color: 0xd9b35a,
-      metalness: 0.88,
-      roughness: 0.22,
-    });
-    const finialBall = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), finialMat);
-    finialBall.position.set(poleX, wingH + poleH + 0.09, poleZ);
-    const pulleyTruck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.07, 10), materials.stainless);
-    pulleyTruck.position.set(poleX, wingH + poleH - 0.03, poleZ);
-
-    // Dual halyard ropes (ロープ) & stainless tie-off cleat
-    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xe6e2d6, roughness: 0.85, metalness: 0.05 });
-    const ropeLen = poleH - 1.05;
-    const ropeGeo = new THREE.CylinderGeometry(0.006, 0.006, ropeLen, 5);
-    const ropeA = new THREE.Mesh(ropeGeo, ropeMat);
-    ropeA.position.set(poleX + dir * 0.052, wingH + 1.02 + ropeLen * 0.5, poleZ);
-    const ropeB = new THREE.Mesh(ropeGeo, ropeMat);
-    ropeB.position.set(poleX + dir * 0.072, wingH + 1.02 + ropeLen * 0.5, poleZ);
-    const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.04), materials.stainless);
-    cleat.position.set(poleX + dir * 0.055, wingH + 1.05, poleZ);
+    addFlagpole(wg, dir, poleX, wingH, poleZ, poleH);
+    if (dir < 0) {
+      for (const sx of [0.95, 1.55, 2.15]) {
+        addFlagpole(wg, dir, dir * sx, DIM.WING_CANOPY_TOP, 0.34, 3.55);
+      }
+    }
 
     // Toggleable animated company flag (San-ai on right wing, Mitsubishi Electric on left wing)
     const flagW = 1.56;
@@ -1678,16 +1620,17 @@ export function buildMainBuilding(materials) {
     flagMesh.position.set(poleX + dir * 0.065, wingH + poleH - 0.68, poleZ);
     flagMesh.castShadow = true;
     animatedFlags.push({ mesh: flagMesh, dir, flagW });
+    wg.add(flagMesh);
 
-    wg.add(flagpole, poleBaseFlange, finialBall, pulleyTruck, ropeA, ropeB, cleat, flagMesh);
-
-    // F-23: Granite pedestal + engraved bronze plaque + high-detail Koi-korin cat ("ごろべえ" right / "のんき" left)
+    // F-23: Granite pedestal + engraved bronze plaque + high-detail Koi-korin cat ("ごろべえ" right / "のんき" left),
+    // standing clear of the side entrance
+    const catX = 3.55;
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.38, 1.15), materials.rearStone);
-    plinth.position.set(dir * 2.15, 0.19, 0.85);
+    plinth.position.set(dir * catX, 0.19, 0.85);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     const plinthCap = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.05, 1.21), materials.podiumStone);
-    plinthCap.position.set(dir * 2.15, 0.385, 0.85);
+    plinthCap.position.set(dir * catX, 0.385, 0.85);
 
     const catTitle = dir > 0 ? 'ごろべえ' : 'のんき';
     const catRoman = dir > 0 ? 'GOROBEE' : 'NONKI';
@@ -1698,12 +1641,12 @@ export function buildMainBuilding(materials) {
       roughness: 0.34,
     });
     const nameplate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.15, 0.03), materials.koiKorinBronze);
-    nameplate.position.set(dir * 2.15, 0.22, 1.43);
+    nameplate.position.set(dir * catX, 0.22, 1.43);
     const nameplateFace = new THREE.Mesh(new THREE.PlaneGeometry(0.43, 0.13), plaqueMat);
-    nameplateFace.position.set(dir * 2.15, 0.22, 1.448);
+    nameplateFace.position.set(dir * catX, 0.22, 1.448);
 
     const cat = createKoiKorinSculpture(materials, dir);
-    cat.position.set(dir * 2.15, 0.41, 0.85);
+    cat.position.set(dir * catX, 0.41, 0.85);
     cat.rotation.y = -dir * 0.22;
     wg.add(plinth, plinthCap, nameplate, nameplateFace, cat);
 
@@ -1713,7 +1656,7 @@ export function buildMainBuilding(materials) {
   const rightWing = buildFoldingScreenWing(1);
   const leftWing = buildFoldingScreenWing(-1);
 
-  // F-22c: Architectural Credit Plaque (建築銘板) & Cornerstone Plaque (定礎板) on right wing wall
+  // F-22c: Architectural Credit Plaque (建築銘板) & Cornerstone Plaque (定礎板) on the base wall of the right wing
   const archPlaqueTex = createCornerstonePlaqueTexture('architectural');
   const cornerPlaqueTex = createCornerstonePlaqueTexture('cornerstone');
   const archPlaqueMat = new THREE.MeshStandardMaterial({
@@ -1730,34 +1673,22 @@ export function buildMainBuilding(materials) {
   const plaqueFaceGeo = new THREE.PlaneGeometry(0.64, 0.40);
 
   const archBezel = new THREE.Mesh(plaqueBezelGeo, materials.koiKorinBronze);
-  archBezel.position.set(0.62, 1.38, 0.13);
+  archBezel.position.set(1.45, 0.66, 0.135);
   const archFace = new THREE.Mesh(plaqueFaceGeo, archPlaqueMat);
-  archFace.position.set(0.62, 1.38, 0.155);
+  archFace.position.set(1.45, 0.66, 0.16);
 
   const cornerBezel = new THREE.Mesh(plaqueBezelGeo, materials.koiKorinBronze);
-  cornerBezel.position.set(0.62, 0.72, 0.13);
+  cornerBezel.position.set(2.25, 0.66, 0.135);
   const cornerFace = new THREE.Mesh(plaqueFaceGeo, cornerPlaqueMat);
-  cornerFace.position.set(0.62, 0.72, 0.155);
+  cornerFace.position.set(2.25, 0.66, 0.16);
 
   rightWing.add(archBezel, archFace, cornerBezel, cornerFace);
   root.add(rightWing, leftWing);
 
-  // Ground-level stainless perimeter bollards flanking the front entrance plaza
-  const bollardGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.78, 10);
-  for (let i = -3; i <= 3; i++) {
-    if (i === 0) continue;
-    const a = i * 0.19;
-    const bollard = new THREE.Mesh(bollardGeo, materials.stainless);
-    bollard.position.set(Math.sin(a) * 8.0, 0.39, Math.cos(a) * 8.0);
-    root.add(bollard);
-  }
-
   // 5. 3F-4F Sky Clock (リコー時計 スカイクロック)
-  // Perched upright ON TOP of the 3F-4F triangular canopy (canopy top y = 11.30 m, clock center y = 12.50 m),
-  // backed by the 4th-floor tier (11.9..14.4 m) of the right bronze-mirror wing wall,
-  // angled at +30 deg toward Harumi-dori & Wako (matching 7.pdf top-right & 4.pdf aerial!).
+  // Stands on the canopy of the right wing, facing the same way as the wing.
   const skyClockGroup = new THREE.Group();
-  skyClockGroup.position.set(1.85, DIM.FLOOR_Y[3] + 1.40, 0.62);
+  skyClockGroup.position.set(2.35, DIM.WING_CANOPY_TOP + 1.20, 0.75);
 
   const clockPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.22, 10), materials.stainless);
   clockPedestal.position.y = -1.09;
@@ -2291,13 +2222,12 @@ export function buildMainBuilding(materials) {
     dialLampLensMat.emissiveIntensity = 1.35 * factor;
     ricohDialWashLight.intensity = 14.0 * factor;
     slitGlassMat.emissiveIntensity = 0.22 * factor;
-    vestibuleGlowMat.emissiveIntensity = 0.95 * factor;
+    footLampMat.emissiveIntensity = 1.1 * factor;
     evIndicatorMat.emissiveIntensity = 1.05 * factor;
     evHallSpillMat.emissiveIntensity = 0.85 * factor;
     stairGlowMat.emissiveIntensity = 0.88 * factor;
     crtScreenMat.emissiveIntensity = 0.92 * factor;
     showcaseGlowMat.emissiveIntensity = 0.52 * factor;
-    mainSignMat.emissiveIntensity = 0.72 * factor;
     for (const tm of tenantSignMats) {
       tm.emissiveIntensity = 0.78 * factor;
     }

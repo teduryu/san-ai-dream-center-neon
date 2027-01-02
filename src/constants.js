@@ -69,7 +69,21 @@ export const DIM = {
   WING_ANGLE: 0.52,            // 30 deg swept-back angle matching aerial photo (4.pdf)
   WING_LENGTH: 5.5,            // Outward projection along street frontage from cylinder tangent
   WING_THICKNESS: 0.78,
-  WING_HEIGHT: 14.4,           // Reaches into the 4F storey (4F is 11.9 - 15.1 m)
+  WING_HEIGHT: 15.1,           // Top of the 4F storey = 5F floor line (measured on the Jan 1963 photo)
+  WING_BASE_HEIGHT: 1.10,      // Dark base wall under the mirrors and the lattice
+  // Thin vertical bars of the bronze lattice: distance from the cylinder end of the wing.
+  // The uneven 0.3 - 0.5 m spacing is measured, each single position is a guess.
+  WING_BAR_X: [0.12, 0.46, 0.92, 1.24, 1.76, 2.08, 2.50, 2.84, 3.34, 3.66, 4.08, 4.38, 4.82, 5.14],
+  // Widths of the tall convex mirrors behind the lattice, from the cylinder outward [ASSUMED count]
+  WING_MIRROR_WIDTHS: [1.32, 1.04, 0.92, 0.80, 0.66],
+  WING_CANOPY_TOP: 12.15,      // Silver canopy over each wing: full wing width, front face parallel to the street front
+  WING_CANOPY_THICKNESS: 1.15,
+
+  // Street level (measured on the Jan 1963 photo): no door in front, only a low dark wall before the glass.
+  // The doors are at both sides, in the folds between the cylinder and the wings.
+  FRONT_WALL_HEIGHT: 1.15,
+  SIDE_DOOR_START_DEG: 67.0,
+  SIDE_DOOR_END_DEG: 82.0,
 
   // Rear-Right Service / Staircase Tower ("後ろのサービスタワー", +X / -Z, rotated +16 deg)
   REAR_WING_WIDTH: 4.9,        // Front clock face width
@@ -253,8 +267,8 @@ export const CAMERA_PRESETS = {
   entranceClose: {
     id: 'entranceClose',
     label: '1F〜3F エントランス・翼壁・コイコリン',
-    pos: [14, 6.2, 18],
-    target: [1.5, 5.0, 0],
+    pos: [21, 6.5, 23],
+    target: [5.2, 6.2, 0],
   },
   rearClock: {
     id: 'rearClock',
