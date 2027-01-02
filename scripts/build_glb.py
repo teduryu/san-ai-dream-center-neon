@@ -29,6 +29,21 @@ def project_to_cylinder(lx, ly, lz, base_angle, base_radius, center_y):
     return (math.sin(theta) * r, center_y + ly, math.cos(theta) * r)
 
 
+def offset_path(path, dist):
+    """Parallel of an open path in plan at the given distance, with mitred corners."""
+    def normal(p, q):
+        ln = math.hypot(q[0] - p[0], q[1] - p[1])
+        return (-(q[1] - p[1]) / ln, (q[0] - p[0]) / ln)
+
+    out = []
+    for i, p in enumerate(path):
+        n0 = normal(path[i - 1], p) if i > 0 else normal(p, path[i + 1])
+        n1 = normal(p, path[i + 1]) if i < len(path) - 1 else n0
+        k = dist / (1.0 + n0[0] * n1[0] + n0[1] * n1[1])
+        out.append((p[0] + (n0[0] + n1[0]) * k, p[1] + (n0[1] + n1[1]) * k))
+    return out
+
+
 def smooth_polyline(pts, steps=3):
     """Catmull-Rom subdivision so that script strokes stay round."""
     if len(pts) < 3:
@@ -572,85 +587,46 @@ class GlbBuilder:
                         idx.extend(tri)
         self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
-    def add_convex_mirror_pane(self, mat_idx, center, width, height, rot_y=0.0, bulge=0.075, segs=4):
-        """3D pillowed rectangular convex black mirror pane matching Masayuki Nagare's wing walls."""
-        cy, sy = math.cos(rot_y), math.sin(rot_y)
+    def add_prism(self, mat_idx, pts, y_bot, y_top):
+        """Upright prism over a convex polygon given in plan as world (x, z) points."""
+        area = sum(x0 * z1 - x1 * z0 for (x0, z0), (x1, z1) in zip(pts, pts[1:] + pts[:1]))
+        if area < 0:
+            pts = pts[::-1]
+        n = len(pts)
         pos, nrm, uvs, idx = [], [], [], []
-        stride = segs + 1
-        for iy in range(segs + 1):
-            vy = iy / segs
-            ly = (vy - 0.5) * height
-            for ix in range(segs + 1):
-                vx = ix / segs
-                lx = (vx - 0.5) * width
-                lz = math.cos((vx - 0.5) * math.pi) * math.cos((vy - 0.5) * math.pi) * bulge
-                wx = lx * cy + lz * sy + center[0]
-                wy = ly + center[1]
-                wz = -lx * sy + lz * cy + center[2]
-                # Approximate smooth convex normal
-                nx = (vx - 0.5) * 0.45
-                ny = (vy - 0.5) * 0.45
-                nz = 1.0
-                nl = math.sqrt(nx * nx + ny * ny + nz * nz)
-                nx, ny, nz = nx / nl, ny / nl, nz / nl
-                wnx = nx * cy + nz * sy
-                wnz = -nx * sy + nz * cy
-                pos.append((wx, wy, wz))
-                nrm.append((wnx, ny, wnz))
-                uvs.append((vx, vy))
-        for iy in range(segs):
-            for ix in range(segs):
-                a = iy * stride + ix
-                b = a + 1
-                c = a + stride + 1
-                d = a + stride
-                idx.extend([a, b, c, a, c, d])
-        self.add_mesh(mat_idx, pos, nrm, idx, uvs)
-
-    def add_triangular_canopy(self, mat_idx, origin, span_x, depth_z, thickness_y, rot_y=0.0):
-        """Triangular cantilevered 3F–4F canopy fin projecting from the folding-screen wing walls."""
-        cy, sy = math.cos(rot_y), math.sin(rot_y)
-
-        def xf(lx, ly, lz):
-            return (
-                origin[0] + lx * cy + lz * sy,
-                origin[1] + ly,
-                origin[2] - lx * sy + lz * cy,
-            )
-
-        y_top, y_bot = 0.0, -thickness_y
-        p0, p1, p2 = (0.0, 0.0), (span_x, 0.0), (0.0, depth_z)
-        # Ensure consistent outward winding regardless of span_x sign
-        verts_2d = [p0, p1, p2] if span_x > 0 else [p0, p2, p1]
-        pos, nrm, uvs, idx = [], [], [], []
-        # Top face
-        b = len(pos)
-        for lx, lz in verts_2d:
-            pos.append(xf(lx, y_top, lz))
-            nrm.append((0.0, 1.0, 0.0))
-            uvs.append((0.5, 0.5))
-        idx.extend([b, b + 2, b + 1])
-        # Bottom face
-        b = len(pos)
-        for lx, lz in verts_2d:
-            pos.append(xf(lx, y_bot, lz))
-            nrm.append((0.0, -1.0, 0.0))
-            uvs.append((0.5, 0.5))
-        idx.extend([b, b + 1, b + 2])
-        # 3 vertical side edges
-        for i in range(3):
-            x0, z0 = verts_2d[i]
-            x1, z1 = verts_2d[(i + 1) % 3]
-            dx, dz = x1 - x0, z1 - z0
-            ln = math.hypot(dx, dz) or 1.0
-            nx, nz = dz / ln, -dx / ln
-            wn = (nx * cy + nz * sy, 0.0, -nx * sy + nz * cy)
+        for y, ny in ((y_top, 1.0), (y_bot, -1.0)):
             b = len(pos)
-            for lx, ly, lz in [(x0, y_bot, z0), (x1, y_bot, z1), (x1, y_top, z1), (x0, y_top, z0)]:
-                pos.append(xf(lx, ly, lz))
+            for x, z in pts:
+                pos.append((x, y, z))
+                nrm.append((0.0, ny, 0.0))
+                uvs.append((0.5, 0.5))
+            for i in range(1, n - 1):
+                idx.extend([b, b + i + 1, b + i] if ny > 0 else [b, b + i, b + i + 1])
+        for i in range(n):
+            (x0, z0), (x1, z1) = pts[i], pts[(i + 1) % n]
+            ln = math.hypot(x1 - x0, z1 - z0) or 1.0
+            wn = ((z1 - z0) / ln, 0.0, -(x1 - x0) / ln)
+            b = len(pos)
+            for x, y, z in ((x0, y_bot, z0), (x1, y_bot, z1), (x1, y_top, z1), (x0, y_top, z0)):
+                pos.append((x, y, z))
                 nrm.append(wn)
                 uvs.append((0.0, 0.0))
             idx.extend([b, b + 2, b + 1, b, b + 3, b + 2])
+        self.add_mesh(mat_idx, pos, nrm, idx, uvs)
+
+    def add_mirror_column(self, mat_idx, axis, radius, y_bot, y_top, facing, half_angle, segs):
+        """Tall convex mirror: an upright part of a cylinder, centred on the direction `facing`."""
+        pos, nrm, uvs, idx = [], [], [], []
+        for i in range(segs + 1):
+            a = facing - half_angle + 2.0 * half_angle * i / segs
+            sa, ca = math.sin(a), math.cos(a)
+            for y in (y_bot, y_top):
+                pos.append((axis[0] + sa * radius, y, axis[1] + ca * radius))
+                nrm.append((sa, 0.0, ca))
+                uvs.append((i / segs, 0.0 if y == y_bot else 1.0))
+        for i in range(segs):
+            b = i * 2
+            idx.extend([b, b + 2, b + 1, b + 1, b + 2, b + 3])
         self.add_mesh(mat_idx, pos, nrm, idx, uvs)
 
     def add_curved_three_diamond(self, mat_idx, angle_y, radius, center_y,
@@ -976,6 +952,9 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
     m_ricoh_dial = b.add_material("RicohWatchDial", [0.96, 0.95, 0.92, 1.0], metallic=0.08, roughness=0.55,
                                   base_color_tex=tex_clock)
     m_bronze = b.add_material("KoiKorinBronze", [0.45, 0.34, 0.22, 1.0], metallic=0.82, roughness=0.30)
+    m_podium = b.add_material("DarkBaseStone", [0.17, 0.18, 0.20, 1.0], metallic=0.16, roughness=0.68)
+    m_silver = b.add_material("WingSilver", [0.49, 0.51, 0.54, 1.0], metallic=0.30, roughness=0.46)
+    m_wing_bar = b.add_material("WingBarBronze", [0.18, 0.14, 0.10, 1.0], metallic=0.55, roughness=0.42)
     m_black_mirror = b.add_material("ConvexBlackMirror", [0.03, 0.04, 0.06, 1.0], metallic=0.96, roughness=0.05)
     m_granite_cat = b.add_material("NorwegianGraniteCat", [0.24, 0.24, 0.26, 1.0], metallic=0.18, roughness=0.54)
     m_fixture = b.add_material("InteriorFixture", [0.85, 0.83, 0.79, 1.0], metallic=0.12, roughness=0.60)
@@ -984,6 +963,9 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
 
     floor_y = [0.0, 4.0, 7.6, 11.9, 15.1, 18.3, 21.5, 24.7, 27.9, 31.0]
     lit_band_heights = [0.90, 0.85, 1.10]
+    side_door_start_deg, side_door_end_deg = 67.0, 82.0
+    door_a0, door_a1 = math.radians(side_door_start_deg), math.radians(side_door_end_deg)
+    door_head = 2.62
 
     # 1. Ribbed centre core, lift portals, 9 floors, pleated luminous ceilings, lit bands, guardrails & duplex stairs
     b.add_cylinder(m_core, (0.0, 15.5, 0.0), 3.15, 31.0, segs=72)
@@ -997,10 +979,10 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
         b.add_cylinder(m_concrete, (0.0, yb + 0.17, 0.0), 6.82, 0.34, segs=48)
         # One sheet of glass per storey: only a thin dark line at each floor edge (F-40)
         if f == 0:
-            b.add_cylinder(m_dark, (0.0, 0.17, 0.0), 7.13, 0.34, segs=40, open_ended=True,
-                           theta_start=math.pi / 12.0, theta_length=math.pi * 19.0 / 12.0)
-            b.add_cylinder(m_dark, (0.0, 0.17, 0.0), 7.13, 0.34, segs=8, open_ended=True,
-                           theta_start=-math.pi / 4.0, theta_length=math.pi / 6.0)
+            b.add_cylinder(m_dark, (0.0, 0.17, 0.0), 7.13, 0.34, segs=36, open_ended=True,
+                           theta_start=-door_a0, theta_length=2.0 * door_a0)
+            b.add_cylinder(m_dark, (0.0, 0.17, 0.0), 7.13, 0.34, segs=48, open_ended=True,
+                           theta_start=door_a1, theta_length=2.0 * (math.pi - door_a1))
         else:
             b.add_cylinder(m_dark, (0.0, yb + 0.24, 0.0), 7.13, 0.20, segs=72, open_ended=True)
 
@@ -1059,34 +1041,64 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
     # 24 Compound T-Fin Stainless Mullions & Curved Tempered + Rear 90-deg Wired Glass
     for i in range(24):
         a = (i / 24.0) * math.pi * 2.0
-        b.add_box(m_stainless, (math.sin(a) * 7.08, 15.5, math.cos(a) * 7.08), (0.11, 31.0, 0.16), rot_y=a)
-        b.add_box(m_stainless, (math.sin(a) * 7.16, 15.5, math.cos(a) * 7.16), (0.042, 31.0, 0.24), rot_y=a)
-    # Upper front glass (2F–9F, y = 4.0..30.94 m) + 1F split arcs skipping main entrance ±15 deg
+        my = door_head if i in (5, 19) else 0.0  # the mullions at +-75 deg stand on the side entrance doors
+        b.add_box(m_stainless, (math.sin(a) * 7.08, (31.0 + my) * 0.5, math.cos(a) * 7.08), (0.11, 31.0 - my, 0.16), rot_y=a)
+        b.add_box(m_stainless, (math.sin(a) * 7.16, (31.0 + my) * 0.5, math.cos(a) * 7.16), (0.042, 31.0 - my, 0.24), rot_y=a)
+    # Upper front glass (2F–9F, y = 4.0..30.94 m) + 1F glass interrupted only by the two side entrances
     b.add_cylinder(m_glass, (0.0, 17.47, 0.0), 7.04, 26.94, segs=48, open_ended=True,
                    theta_start=-math.pi * 0.75, theta_length=math.pi * 1.5)
-    b.add_cylinder(m_glass, (0.0, 2.1, 0.0), 7.04, 3.8, segs=22, open_ended=True,
-                   theta_start=-math.pi * 0.75, theta_length=math.pi * (2.0 / 3.0))
-    b.add_cylinder(m_glass, (0.0, 2.1, 0.0), 7.04, 3.8, segs=22, open_ended=True,
-                   theta_start=math.pi / 12.0, theta_length=math.pi * (2.0 / 3.0))
-    b.add_cylinder(m_glass, (0.0, 3.475, 0.0), 7.04, 1.05, segs=6, open_ended=True,
-                   theta_start=-math.pi / 12.0, theta_length=math.pi / 6.0)
+    b.add_cylinder(m_glass, (0.0, 2.1, 0.0), 7.04, 3.8, segs=36, open_ended=True,
+                   theta_start=-door_a0, theta_length=2.0 * door_a0)
+    for ga0, ga1, gy0, gsegs in (
+        (door_a1, math.pi * 0.75, 0.2, 10), (-math.pi * 0.75, -door_a1, 0.2, 10),
+        (door_a0, door_a1, door_head + 0.10, 4), (-door_a1, -door_a0, door_head + 0.10, 4),
+    ):
+        b.add_cylinder(m_glass, (0.0, (gy0 + 4.0) * 0.5, 0.0), 7.04, 4.0 - gy0, segs=gsegs, open_ended=True,
+                       theta_start=ga0, theta_length=ga1 - ga0)
     b.add_cylinder(m_wire_glass, (0.0, 15.57, 0.0), 7.04, 30.74, segs=18, open_ended=True,
                    theta_start=math.pi * 0.75, theta_length=math.pi * 0.5, uv_repeat=(4.0, 9.0))
 
-    # 1F Entrance Portal, Tempered Glass Doors, Vestibule & Backlit Fascia Sign (F-20, F-22)
-    b.add_box(m_stainless, (0.0, 2.78, 7.22), (3.32, 0.34, 0.62))
-    b.add_box(m_stainless, (-1.59, 1.38, 7.16), (0.14, 2.75, 0.38))
-    b.add_box(m_stainless, (1.59, 1.38, 7.16), (0.14, 2.75, 0.38))
-    b.add_box(m_glass, (0.0, 1.35, 7.18), (3.00, 2.38, 0.04))
-    b.add_box(m_stainless, (0.0, 3.30, 7.34), (3.16, 0.62, 0.16))
-    # Vestibule side walls & roof soffit
-    b.add_box(m_glass, (-1.54, 1.35, 6.38), (0.04, 2.55, 1.55))
-    b.add_box(m_glass, (1.54, 1.35, 6.38), (0.04, 2.55, 1.55))
-    b.add_box(m_lamp, (0.0, 2.68, 6.38), (3.04, 0.08, 1.55))
+    # 1F street level of Jan 1963 (F-46): low dark wall before the glass, doors at both sides
+    front_wall_height = 1.15
+    wall_path = [(-5.65, 2.3), (-8.5, 3.9), (-6.4, 7.9), (6.4, 7.9), (8.5, 3.9), (5.65, 2.3)]
+    for half_t, y0, y1, mat in ((0.11, 0.0, front_wall_height - 0.05, m_podium),
+                                (0.13, front_wall_height - 0.05, front_wall_height, m_silver)):
+        outer, inner = offset_path(wall_path, half_t), offset_path(wall_path, -half_t)
+        for i in range(len(wall_path) - 1):
+            b.add_prism(mat, [outer[i], outer[i + 1], inner[i + 1], inner[i]], y0, y1)
+    for deg in (-60.0, -45.0, 45.0, 60.0):
+        a = math.radians(deg)
+        b.add_box(m_lamp, (math.sin(a) * 7.44, 0.14, math.cos(a) * 7.44), (0.12, 0.12, 0.12), rot_y=a)
+    door_mid, door_half = (door_a0 + door_a1) * 0.5, math.sin((door_a1 - door_a0) * 0.5) * 7.04
+    door_r = math.cos((door_a1 - door_a0) * 0.5) * 7.04
+    for d in (1.0, -1.0):
+        a = d * door_mid
+        sa, ca = math.sin(a), math.cos(a)
 
-    # 2. Symmetrical 4-Story Folding-Screen Wing Walls (y = 0..14.4 m, ±30 deg) +
-    #    136 3D Convex Black Mirror Panes + Triangular Canopies + Koi-korin Cats + Flagpoles & Flags
+        def d_pt(lx, ly, lz):
+            return (sa * door_r + lx * ca + lz * sa, ly, ca * door_r - lx * sa + lz * ca)
+
+        b.add_box(m_stainless, d_pt(0.0, door_head, 0.02), (door_half * 2.0 + 0.10, 0.18, 0.24), rot_y=a)
+        for sx in (-1.0, 1.0):
+            leaf_w, leaf_h = door_half - 0.09, door_head - 0.45
+            b.add_box(m_stainless, d_pt(sx * door_half, door_head * 0.5, 0.02), (0.10, door_head, 0.20), rot_y=a)
+            b.add_box(m_glass, d_pt(sx * (leaf_w * 0.5 + 0.012), 0.36 + leaf_h * 0.5, 0.02), (leaf_w, leaf_h, 0.018), rot_y=a)
+            b.add_box(m_stainless, d_pt(sx * (leaf_w * 0.5 + 0.012), 0.43, 0.02), (leaf_w, 0.14, 0.04), rot_y=a)
+        b.add_box(m_rear_stone, d_pt(0.0, 0.17, 0.02), (door_half * 2.0, 0.34, 0.56), rot_y=a)
+        b.add_box(m_rear_stone, d_pt(0.0, 0.095, 0.48), (door_half * 2.0, 0.19, 0.36), rot_y=a)
+        b.add_prism(m_silver, [(d * x, z) for x, z in ((7.05, 1.02), (9.55, -0.42), (9.55, 2.20), (7.00, 2.20))], 4.00, 4.60)
+
+    # 2. Symmetrical 4-Story Folding-Screen Wing Walls (±30 deg): thin bronze lattice before tall convex mirrors,
+    #    silver canopies, flagpoles and Koi-korin cats (F-47 .. F-49)
     wing_ang = 0.52
+    wing_length, wing_height, wing_base_height, post_w = 5.5, 15.1, 1.10, 0.30
+    wing_bar_x = [0.12, 0.46, 0.92, 1.24, 1.76, 2.08, 2.50, 2.84, 3.34, 3.66, 4.08, 4.38, 4.82, 5.14]
+    wing_mirror_widths = [1.32, 1.04, 0.92, 0.80, 0.66]
+    wing_canopy_top, wing_canopy_thickness = 12.15, 1.15
+    rung_steps = [1.15, 0.55, 1.45, 0.85, 1.70, 0.70]
+    mirror_half = 1.36
+    lat_h = wing_height - 0.10 - wing_base_height
+    lat_y = wing_base_height + lat_h * 0.5
     ax0, az0 = 7.10 * math.sin(math.radians(82.0)), 7.10 * math.cos(math.radians(82.0))
     for d in (1.0, -1.0):
         ry = d * wing_ang
@@ -1095,58 +1107,69 @@ def build_san_ai_glb(out_path: str, lod: str = "standard"):
         def w_pt(lx, ly, lz):
             return (d * ax0 + lx * cy_w + lz * sy_w, ly, az0 - lx * sy_w + lz * cy_w)
 
-        b.add_box(m_rear_stone, w_pt(d * 2.75, 7.2, -0.39), (5.5, 14.4, 0.78), rot_y=ry, uv_scale=(2.0, 4.0))
-        b.add_box(m_bronze, w_pt(d * 2.75, 14.48, -0.39), (5.64, 0.20, 0.94), rot_y=ry)
+        # Structural wall at the back, dark lining and base wall
+        b.add_box(m_rear_stone, w_pt(d * 3.01, 7.55, -0.71), (4.98, 15.1, 0.14), rot_y=ry, uv_scale=(2.0, 4.0))
+        b.add_box(m_dark, w_pt(d * 2.86, lat_y, -0.625), (4.68, lat_h, 0.03), rot_y=ry)
+        b.add_box(m_podium, w_pt(d * 2.66, wing_base_height * 0.5, -0.19), (5.08, wing_base_height, 0.62), rot_y=ry)
+        # Silver end post and top line
+        b.add_box(m_silver, w_pt(d * 5.35, 7.58, -0.32), (post_w, 15.16, 0.96), rot_y=ry)
+        b.add_box(m_silver, w_pt(d * 2.88, 15.06, -0.33), (4.64, 0.10, 0.94), rot_y=ry)
+        b.add_box(m_silver, w_pt(d * 0.33, 15.06, 0.06), (0.50, 0.10, 0.16), rot_y=ry)
 
-        # Staggered bronze lattice + 136 individual 3D convex black mirror panes (F-33)
-        cw = 5.26 / 8.0
-        ch = 14.16 / 8.0
-        for ci in range(9):
-            b.add_box(m_bronze, w_pt(d * (0.12 + ci * cw), 7.2, 0.06), (0.075, 14.4, 0.11), rot_y=ry)
-        for ci in range(8):
-            cx_l = d * (0.12 + (ci + 0.5) * cw)
-            y_breaks = [0.12]
-            if ci % 2 == 1:
-                y_breaks.extend(0.12 + (r + 0.5) * ch for r in range(8))
-            else:
-                y_breaks.extend(0.12 + r * ch for r in range(1, 8))
-            y_breaks.append(14.28)
-            for hy in y_breaks[1:-1]:
-                b.add_box(m_bronze, w_pt(cx_l, hy, 0.06), (cw - 0.04, 0.135, 0.105), rot_y=ry)
-            if is_high:
-                for k in range(len(y_breaks) - 1):
-                    ph = (y_breaks[k + 1] - y_breaks[k]) - 0.13
-                    if ph > 0.15:
-                        ym = (y_breaks[k] + y_breaks[k + 1]) * 0.5
-                        b.add_convex_mirror_pane(m_black_mirror, w_pt(cx_l, ym, 0.045), cw - 0.085, ph, rot_y=ry, segs=3)
-        if not is_high:
-            b.add_box(m_black_mirror, w_pt(d * 2.75, 7.2, 0.04), (5.3, 14.1, 0.06), rot_y=ry)
+        # Tall convex mirrors
+        mx = 0.40
+        for mw in wing_mirror_widths:
+            mr = (mw * 0.5) / math.sin(mirror_half)
+            ax_w = w_pt(d * (mx + mw * 0.5), 0.0, -0.06 - mr)
+            b.add_mirror_column(m_black_mirror, (ax_w[0], ax_w[2]), mr, wing_base_height, wing_height - 0.10,
+                                ry, mirror_half, 20 if is_high else 10)
+            mx += mw
 
-        # Triangular cantilevered 3F–4F canopy fin (just above the 4F slab, y = 11.9 m)
-        b.add_triangular_canopy(m_rear_stone, w_pt(0.0, 12.10, 0.02), d * 4.95, 2.55, 0.40, rot_y=ry)
+        # Bronze lattice: thin bars and short staggered rungs
+        for bx in wing_bar_x:
+            b.add_box(m_wing_bar, w_pt(d * bx, lat_y, 0.06), (0.06, lat_h, 0.12), rot_y=ry)
+        for i in range(len(wing_bar_x) - 1):
+            x0, x1 = wing_bar_x[i], wing_bar_x[i + 1]
+            hy, k = wing_base_height + 0.35 + (i * 0.83) % 1.3, i
+            while hy < wing_height - 0.35:
+                b.add_box(m_bronze, w_pt(d * (x0 + x1) * 0.5, hy, 0.06), (x1 - x0 - 0.06, 0.085, 0.10), rot_y=ry)
+                hy += rung_steps[k % len(rung_steps)]
+                k += 1
 
-        # 4F Flagpole + Brass Finial + Company Flag (F-24)
-        b.add_cylinder(m_stainless, w_pt(d * 5.18, 16.42, -0.39), 0.036, 4.05, segs=8)
-        b.add_cylinder(m_bronze, w_pt(d * 5.18, 18.52, -0.39), 0.08, 0.14, segs=8)
-        b.add_box(m_flag_sanai, w_pt(d * (5.18 + 0.84), 17.75, -0.39), (1.56, 1.02, 0.02), rot_y=ry)
+        # Canopy at the 3F-4F boundary: front face parallel to the street front (F-48)
+        can_len = wing_length - post_w
+        front = can_len * math.cos(wing_ang) * 0.95
+        corners = ((0.0, 0.0), (front * math.cos(wing_ang), front * math.sin(wing_ang)), (can_len, 0.0))
+        plan = [w_pt(d * lx, 0.0, lz) for lx, lz in corners]
+        b.add_prism(m_silver, [(p[0], p[2]) for p in plan], wing_canopy_top - wing_canopy_thickness, wing_canopy_top)
+
+        # Flagpoles (F-24, F-49): a tall one on each wing, three short ones on the left canopy
+        pole_x = 4.85 if d > 0 else 3.70
+        poles = [(pole_x, wing_height, -0.39, 4.05)]
+        if d < 0:
+            poles += [(sx, wing_canopy_top, 0.34, 3.55) for sx in (0.95, 1.55, 2.15)]
+        for px, py, pz, ph in poles:
+            b.add_cylinder(m_stainless, w_pt(d * px, py + ph * 0.5, pz), 0.036, ph, segs=8)
+            b.add_cylinder(m_bronze, w_pt(d * px, py + ph + 0.07, pz), 0.08, 0.14, segs=8)
+        b.add_box(m_flag_sanai, w_pt(d * (pole_x + 0.84), wing_height + 3.37, -0.39), (1.56, 1.02, 0.02), rot_y=ry)
 
         # Granite Pedestal + Bronze Plaque + Koi-korin Cat Sculpture ("ごろべえ" / "のんき", F-23)
-        b.add_box(m_rear_stone, w_pt(d * 2.15, 0.19, 0.85), (0.96, 0.38, 1.15), rot_y=ry)
-        b.add_box(m_bronze, w_pt(d * 2.15, 0.22, 1.43), (0.46, 0.15, 0.03), rot_y=ry)
-        b.add_box(m_granite_cat, w_pt(d * 2.15, 0.58, 0.82), (0.46, 0.38, 0.78), rot_y=ry - d * 0.22)
-        b.add_cylinder(m_granite_cat, w_pt(d * 2.15, 0.72, 1.12), 0.19, 0.34, segs=12)
+        b.add_box(m_rear_stone, w_pt(d * 3.55, 0.19, 0.85), (0.96, 0.38, 1.15), rot_y=ry)
+        b.add_box(m_bronze, w_pt(d * 3.55, 0.22, 1.43), (0.46, 0.15, 0.03), rot_y=ry)
+        b.add_box(m_granite_cat, w_pt(d * 3.55, 0.58, 0.82), (0.46, 0.38, 0.78), rot_y=ry - d * 0.22)
+        b.add_cylinder(m_granite_cat, w_pt(d * 3.55, 0.72, 1.12), 0.19, 0.34, segs=12)
 
     # 3F-4F Sky Clock perched upright on right canopy with pedestal, 12 ticks, hub & hands (F-33)
-    clx, clz = 1.85, 0.62
+    clx, clz = 2.35, 0.75
     cw_c, sw_c = math.cos(wing_ang), math.sin(wing_ang)
     cx_sc = ax0 + clx * cw_c + clz * sw_c
     cz_sc = az0 - clx * sw_c + clz * cw_c
-    sc_y = 13.30
+    sc_y = 13.35
     def sc_pt(lx, ly, lz):
         return (cx_sc + lx * cw_c + lz * sw_c, sc_y + ly, cz_sc - lx * sw_c + lz * cw_c)
 
-    # Pedestal seated flush on right triangular canopy top (y = 12.10..12.32 m)
-    b.add_cylinder(m_stainless, (cx_sc, 12.21, cz_sc), 0.065, 0.22, segs=10)
+    # Pedestal seated flush on right triangular canopy top (y = 12.15..12.37 m)
+    b.add_cylinder(m_stainless, (cx_sc, 12.26, cz_sc), 0.065, 0.22, segs=10)
     # Upright stainless bezel torus (r = 0.96 m, tube = 0.072 m) & luminous inner rim facing wing_ang
     b.add_vertical_torus(m_stainless, (cx_sc, sc_y, cz_sc), 0.96, 0.072, rot_y=wing_ang, major_segs=36, tube_segs=8)
     b.add_vertical_torus(m_lamp, (cx_sc, sc_y, cz_sc), 0.88, 0.026, rot_y=wing_ang, major_segs=36, tube_segs=6)
